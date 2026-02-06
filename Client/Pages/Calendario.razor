@@ -1,0 +1,383 @@
+@page "/calendario"
+@inject ApiService ApiService
+@inject AppStateService AppState
+@inject NavigationManager Navigation
+
+<PageTitle>📅 Calendario - TaskFlow</PageTitle>
+
+@if (!AppState.IsAuthenticated)
+{
+    Navigation.NavigateTo("/login");
+    return;
+}
+else
+{
+    <div class="container-fluid py-4">
+        <!-- Header -->
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2>📅 Semana del @startOfWeek.ToString("d MMM") - @endOfWeek.ToString("d MMM yyyy")</h2>
+            <div class="btn-group">
+                <button class="btn btn-outline-primary" @onclick="PreviousWeek">
+                    ◀ Anterior
+                </button>
+                <button class="btn btn-outline-primary" @onclick="GoToToday">
+                    Hoy
+                </button>
+                <button class="btn btn-outline-primary" @onclick="NextWeek">
+                    Siguiente ▶
+                </button>
+            </div>
+        </div>
+
+        @if (isLoading)
+        {
+            <div class="text-center py-5">
+                <div class="spinner-border text-primary" role="status">
+                    <span class="visually-hidden">Cargando...</span>
+                </div>
+            </div>
+        }
+        else
+        {
+            <!-- Calendar Grid -->
+            <div class="card mb-4">
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-bordered mb-0" style="table-layout: fixed;">
+                            <thead class="bg-light">
+                                <tr>
+                                    <th style="width: 60px;">Hora</th>
+                                    @for (int d = 0; d < 7; d++)
+                                    {
+                                        var dayDate = startOfWeek.AddDays(d);
+                                        var isToday = dayDate.Date == DateTime.Today;
+                                        <th class="text-center @(isToday ? "bg-primary text-white" : "")" style="min-width: 120px;">
+                                            <div>@GetDayName(d)</div>
+                                            <div class="fw-normal">@dayDate.ToString("d")</div>
+                                        </th>
+                                    }
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (int hour = 6; hour <= 22; hour++)
+                                {
+                                    <tr style="height: 60px;">
+                                        <td class="text-muted small text-center align-middle bg-light">
+                                            @hour.ToString("00"):00
+                                        </td>
+                                        @for (int day = 0; day < 7; day++)
+                                        {
+                                            var currentDay = day;
+                                            var currentHour = hour;
+                                            var tasksForSlot = GetTasksForSlot(currentDay, currentHour);
+                                            <td class="p-1 align-top" style="position: relative;">
+                                                @foreach (var task in tasksForSlot)
+                                                {
+                                                    <div class="p-1 mb-1 rounded small text-white cursor-pointer"
+                                                         style="background-color: @(task.CategoriaColor ?? "#6c757d"); cursor: pointer;"
+                                                         @onclick="@(() => NavigateToTask(task.Id))">
+                                                        <div class="fw-bold text-truncate">@task.Titulo</div>
+                                                        @if (task.HoraInicio.HasValue && task.HoraFin.HasValue)
+                                                        {
+                                                            <small>@task.HoraInicio?.ToString(@"HH\:mm") - @task.HoraFin?.ToString(@"HH\:mm")</small>
+                                                        }
+                                                        @if (task.TiempoEstimadoMinutos.HasValue)
+                                                        {
+                                                            <small>(@task.TiempoEstimadoMinutos min)</small>
+                                                        }
+                                                    </div>
+                                                }
+                                            </td>
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Legend -->
+            <div class="d-flex gap-3 mb-4">
+                <span class="badge bg-success">✅ Completada</span>
+                <span class="badge bg-info">🔄 En progreso</span>
+                <span class="badge bg-warning text-dark">⬜ Pendiente</span>
+                <span class="badge bg-danger">🔒 Bloqueada</span>
+            </div>
+
+            <!-- Unscheduled Tasks -->
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0">📌 Tareas sin fecha programada</h5>
+                </div>
+                <div class="card-body">
+                    @if (unscheduledTasks.Count == 0)
+                    {
+                        <p class="text-muted">No hay tareas sin programar</p>
+                    }
+                    else
+                    {
+                        <div class="row">
+                            @foreach (var task in unscheduledTasks.Take(10))
+                            {
+                                <div class="col-md-4 col-lg-3 mb-2">
+                                    <div class="card cursor-pointer" style="cursor: pointer;" @onclick="@(() => NavigateToTask(task.Id))">
+                                        <div class="card-body py-2 px-3">
+                                            <div class="d-flex align-items-center">
+                                                @if (task.Estado == "completada")
+                                                {
+                                                    <span class="me-2">✅</span>
+                                                }
+                                                else if (task.Estado == "en_progreso")
+                                                {
+                                                    <span class="me-2">🔄</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="me-2">⬜</span>
+                                                }
+                                                <span class="text-truncate">@task.Titulo</span>
+                                            </div>
+                                            <small class="text-muted">
+                                                <span class="badge" style="background-color: @(task.CategoriaColor ?? "#6c757d")">@task.CategoriaNombre</span>
+                                                <span class="ms-1">@GetPrioridadIcon(task.Prioridad) @task.Prioridad</span>
+                                            </small>
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                        @if (unscheduledTasks.Count > 10)
+                        {
+                            <a href="/tareas" class="btn btn-link">Ver todas las tareas (@unscheduledTasks.Count)</a>
+                        }
+                    }
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private DateTime currentDate = DateTime.Today;
+    private DateTime startOfWeek;
+    private DateTime endOfWeek;
+    private List<TareaDto> allTasks = new();
+    private List<TareaDto> scheduledTasks = new();
+    private List<TareaDto> unscheduledTasks = new();
+    private bool isLoading = true;
+
+    private static readonly Dictionary<int, string> DayNames = new()
+    {
+        { 0, "Lunes" },
+        { 1, "Martes" },
+        { 2, "Miércoles" },
+        { 3, "Jueves" },
+        { 4, "Viernes" },
+        { 5, "Sábado" },
+        { 6, "Domingo" }
+    };
+
+    private static readonly Dictionary<string, int> DiaSemanaMap = new()
+    {
+        // Short format (used by task creation: LMXJVSD)
+        { "l", 0 },
+        { "m", 1 },
+        { "x", 2 },
+        { "j", 3 },
+        { "v", 4 },
+        { "s", 5 },
+        { "d", 6 },
+        // Long format (alternative)
+        { "lunes", 0 },
+        { "martes", 1 },
+        { "miercoles", 2 },
+        { "miércoles", 2 },
+        { "jueves", 3 },
+        { "viernes", 4 },
+        { "sabado", 5 },
+        { "sábado", 5 },
+        { "domingo", 6 }
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        CalculateWeekDates();
+        
+        if (AppState.IsAuthenticated)
+        {
+            await LoadTasks();
+        }
+    }
+
+    private void CalculateWeekDates()
+    {
+        // Get Monday of current week
+        int diff = (7 + (currentDate.DayOfWeek - DayOfWeek.Monday)) % 7;
+        startOfWeek = currentDate.AddDays(-diff);
+        endOfWeek = startOfWeek.AddDays(6);
+    }
+
+    private async Task LoadTasks()
+    {
+        isLoading = true;
+        try
+        {
+            var result = await ApiService.GetTareasUsuarioAsync(AppState.UsuarioId!.Value);
+            if (result?.Success == true && result.Data != null)
+            {
+                allTasks = result.Data;
+                
+                // Separate scheduled and unscheduled tasks
+                // Include tasks with DiasSemana (recurring) regardless of TipoTarea
+                scheduledTasks = allTasks.Where(t => 
+                    (t.TipoTarea == "programada" && t.FechaInicio.HasValue) ||
+                    !string.IsNullOrEmpty(t.DiasSemana)
+                ).ToList();
+                
+                unscheduledTasks = allTasks.Where(t => 
+                    (t.TipoTarea != "programada" || !t.FechaInicio.HasValue) && 
+                    string.IsNullOrEmpty(t.DiasSemana)
+                ).ToList();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading tasks: {ex}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private List<TareaDto> GetTasksForSlot(int dayIndex, int hour)
+    {
+        var dayDate = startOfWeek.AddDays(dayIndex);
+        var dayDateOnly = DateOnly.FromDateTime(dayDate);
+        var tasks = new List<TareaDto>();
+
+        foreach (var task in scheduledTasks)
+        {
+            bool matchesDay = false;
+            
+            // Check by specific date
+            if (task.FechaInicio.HasValue)
+            {
+                // Check if this date falls within the task's date range
+                var taskStart = task.FechaInicio.Value;
+                var taskEnd = task.FechaFin ?? taskStart;
+                
+                if (dayDateOnly >= taskStart && dayDateOnly <= taskEnd)
+                {
+                    // If task has DiasSemana, also check day of week
+                    if (!string.IsNullOrEmpty(task.DiasSemana))
+                    {
+                        matchesDay = MatchesDiasSemana(task.DiasSemana, dayIndex);
+                    }
+                    else
+                    {
+                        matchesDay = true;
+                    }
+                }
+            }
+            // Check by recurring day of week only
+            else if (!string.IsNullOrEmpty(task.DiasSemana))
+            {
+                matchesDay = MatchesDiasSemana(task.DiasSemana, dayIndex);
+            }
+
+            if (matchesDay)
+            {
+                // Check hour
+                if (task.HoraInicio.HasValue)
+                {
+                    var taskHour = task.HoraInicio.Value.Hour;
+                    if (taskHour == hour)
+                    {
+                        tasks.Add(task);
+                    }
+                }
+                else
+                {
+                    // No specific hour, show at 9:00 by default
+                    if (hour == 9)
+                    {
+                        tasks.Add(task);
+                    }
+                }
+            }
+        }
+
+        return tasks;
+    }
+
+    private bool MatchesDiasSemana(string diasSemana, int dayIndex)
+    {
+        // diasSemana can be:
+        // - Short format: "LMX" (concatenated single letters)
+        // - Comma-separated: "lunes,miercoles,viernes"
+        var input = diasSemana.ToLower().Trim();
+        
+        // Check if it contains comma (comma-separated format)
+        if (input.Contains(','))
+        {
+            var dias = input.Split(',', StringSplitOptions.RemoveEmptyEntries);
+            foreach (var dia in dias)
+            {
+                if (DiaSemanaMap.TryGetValue(dia.Trim(), out int mappedIndex) && mappedIndex == dayIndex)
+                {
+                    return true;
+                }
+            }
+        }
+        else
+        {
+            // Short format: check each character
+            foreach (var c in input)
+            {
+                if (DiaSemanaMap.TryGetValue(c.ToString(), out int mappedIndex) && mappedIndex == dayIndex)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private string GetDayName(int index)
+    {
+        return DayNames.TryGetValue(index, out var name) ? name : "";
+    }
+
+    private void PreviousWeek()
+    {
+        currentDate = currentDate.AddDays(-7);
+        CalculateWeekDates();
+    }
+
+    private void NextWeek()
+    {
+        currentDate = currentDate.AddDays(7);
+        CalculateWeekDates();
+    }
+
+    private void GoToToday()
+    {
+        currentDate = DateTime.Today;
+        CalculateWeekDates();
+    }
+
+    private void NavigateToTask(int taskId)
+    {
+        Navigation.NavigateTo($"/tarea/{taskId}");
+    }
+
+    private string GetPrioridadIcon(string? prioridad) => prioridad switch
+    {
+        "alta" => "🔴",
+        "media" => "🟡",
+        "baja" => "🟢",
+        _ => "⚪"
+    };
+}

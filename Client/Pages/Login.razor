@@ -1,0 +1,201 @@
+@page "/login"
+@layout AuthLayout
+@inject ApiService ApiService
+@inject AppStateService AppState
+@inject NavigationManager Navigation
+
+<PageTitle>Iniciar Sesión - Gestión de Tareas</PageTitle>
+
+<div class="auth-container">
+    <div class="auth-card">
+        <div class="auth-header">
+            <div class="logo-icon">📋</div>
+            <h1>Iniciar Sesión</h1>
+            <p>Accede a tu cuenta</p>
+        </div>
+        
+        <div class="auth-form">
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <div class="alert alert-danger">@errorMessage</div>
+            }
+            
+            <EditForm Model="loginModel" OnValidSubmit="HandleLogin">
+                <div class="form-group">
+                    <label>Correo Electrónico</label>
+                    <InputText class="form-control" @bind-Value="loginModel.Email" placeholder="correo@ejemplo.com" />
+                </div>
+                
+                <div class="form-group">
+                    <label>Contraseña</label>
+                    <InputText type="password" class="form-control" @bind-Value="loginModel.Password" placeholder="••••••••" />
+                </div>
+                
+                <button type="submit" class="btn-submit" disabled="@isLoading">
+                    @if (isLoading)
+                    {
+                        <span class="spinner-border spinner-border-sm me-2"></span>
+                    }
+                    Iniciar Sesión
+                </button>
+            </EditForm>
+            
+            <div class="auth-switch">
+                <p>¿No tienes cuenta? <a href="/register" class="auth-link">Regístrate aquí</a></p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .auth-container {
+        width: 100%;
+        max-width: 420px;
+    }
+    
+    .auth-card {
+        background: white;
+        border-radius: 20px;
+        padding: 40px;
+        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+    }
+    
+    .auth-header {
+        text-align: center;
+        margin-bottom: 30px;
+    }
+    
+    .logo-icon {
+        font-size: 4rem;
+        margin-bottom: 10px;
+    }
+    
+    .auth-header h1 {
+        color: #333;
+        font-size: 1.8rem;
+        margin-bottom: 5px;
+    }
+    
+    .auth-header p {
+        color: #666;
+        font-size: 0.9rem;
+    }
+    
+    .auth-form .form-group {
+        margin-bottom: 20px;
+    }
+    
+    .auth-form label {
+        display: block;
+        margin-bottom: 6px;
+        font-weight: 500;
+        color: #555;
+        font-size: 0.9rem;
+    }
+    
+    .auth-form .form-control {
+        width: 100%;
+        padding: 12px 16px;
+        border: 2px solid #e1e1e1;
+        border-radius: 10px;
+        font-size: 1rem;
+        transition: border-color 0.3s, box-shadow 0.3s;
+    }
+    
+    .auth-form .form-control:focus {
+        outline: none;
+        border-color: #667eea;
+        box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.2);
+    }
+    
+    .btn-submit {
+        width: 100%;
+        padding: 14px;
+        border: none;
+        border-radius: 10px;
+        font-size: 1rem;
+        font-weight: 600;
+        color: white;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        cursor: pointer;
+        transition: transform 0.2s, box-shadow 0.2s;
+    }
+    
+    .btn-submit:hover:not(:disabled) {
+        transform: translateY(-2px);
+        box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4);
+    }
+    
+    .btn-submit:disabled {
+        opacity: 0.7;
+        cursor: not-allowed;
+    }
+    
+    .auth-switch {
+        text-align: center;
+        margin-top: 20px;
+        color: #666;
+    }
+    
+    .auth-link {
+        color: #667eea;
+        font-weight: 600;
+        text-decoration: none;
+    }
+    
+    .auth-link:hover {
+        text-decoration: underline;
+    }
+    
+    .alert-danger {
+        background-color: #fee2e2;
+        color: #dc2626;
+        border: 1px solid #fecaca;
+        padding: 12px 16px;
+        border-radius: 8px;
+        margin-bottom: 20px;
+        font-size: 0.9rem;
+    }
+</style>
+
+@code {
+    private LoginModel loginModel = new();
+    private bool isLoading = false;
+    private string? errorMessage;
+
+    private class LoginModel
+    {
+        public string Email { get; set; } = "";
+        public string Password { get; set; } = "";
+    }
+
+    private async Task HandleLogin()
+    {
+        isLoading = true;
+        errorMessage = null;
+        
+        try
+        {
+            var dto = new UsuarioLoginDto(loginModel.Email, loginModel.Password);
+            var result = await ApiService.LoginAsync(dto);
+            
+            if (result?.Success == true && result.Data != null)
+            {
+                await AppState.SetUsuarioAsync(result.Data.UsuarioId, result.Data.Nombre, result.Data.Email);
+                Navigation.NavigateTo("/dashboard");
+            }
+            else
+            {
+                errorMessage = result?.Message ?? "Error al iniciar sesión";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Error de conexión: " + ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

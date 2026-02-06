@@ -1,0 +1,285 @@
+@page "/categorias"
+@inject ApiService ApiService
+@inject AppStateService AppState
+@inject NavigationManager Navigation
+
+<PageTitle>Categorías - Gestión de Tareas</PageTitle>
+
+@if (!AppState.IsAuthenticated)
+{
+    Navigation.NavigateTo("/login");
+    return;
+}
+else
+{
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>Mis Categorías</h2>
+        <button class="btn btn-primary" @onclick="ShowNewCategoriaModal">
+            <span class="bi bi-plus-lg me-1"></span>Nueva Categoría
+        </button>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center py-5">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Cargando...</span>
+            </div>
+        </div>
+    }
+    else if (categorias.Count == 0)
+    {
+        <div class="text-center py-5">
+            <p class="text-muted mb-3">No hay categorías creadas</p>
+            <button class="btn btn-primary" @onclick="ShowNewCategoriaModal">Crear Primera Categoría</button>
+        </div>
+    }
+    else
+    {
+        <div class="row">
+            @foreach (var categoria in categorias)
+            {
+                <div class="col-md-4 col-lg-3 mb-4">
+                    <div class="card h-100 categoria-card" style="border-top: 4px solid @(categoria.Color ?? "#6c757d")">
+                        <div class="card-body">
+                            <div class="d-flex align-items-center mb-2">
+                                <span class="categoria-color-dot me-2" style="background-color: @(categoria.Color ?? "#6c757d")"></span>
+                                <h5 class="card-title mb-0">@categoria.Nombre</h5>
+                            </div>
+                            <p class="card-text text-muted">
+                                <span class="badge bg-secondary">@categoria.TareasCount tareas</span>
+                            </p>
+                        </div>
+                        <div class="card-footer bg-transparent">
+                            <div class="btn-group btn-group-sm w-100">
+                                <button class="btn btn-outline-primary" @onclick="() => ShowEditCategoriaModal(categoria)">
+                                    Editar
+                                </button>
+                                <button class="btn btn-outline-danger" @onclick="() => DeleteCategoria(categoria.Id)" 
+                                        disabled="@(categoria.TareasCount > 0)">
+                                    Eliminar
+                                </button>
+                            </div>
+                            @if (categoria.TareasCount > 0)
+                            {
+                                <small class="text-muted d-block text-center mt-1">
+                                    Tiene tareas asociadas
+                                </small>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+
+    <!-- Modal for New/Edit Categoria -->
+    @if (showModal)
+    {
+        <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">@(editingCategoria == null ? "Nueva Categoría" : "Editar Categoría")</h5>
+                        <button type="button" class="btn-close" @onclick="CloseModal"></button>
+                    </div>
+                    <div class="modal-body">
+                        @if (!string.IsNullOrEmpty(modalError))
+                        {
+                            <div class="alert alert-danger">@modalError</div>
+                        }
+                        
+                        <EditForm Model="categoriaModel" OnValidSubmit="SaveCategoria">
+                            <div class="mb-3">
+                                <label class="form-label">Nombre</label>
+                                <InputText class="form-control" @bind-Value="categoriaModel.Nombre" placeholder="Nombre de la categoría" />
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label class="form-label">Color</label>
+                                <div class="d-flex align-items-center gap-2">
+                                    <input type="color" class="form-control form-control-color" @bind="categoriaModel.Color" />
+                                    <span class="badge" style="background-color: @categoriaModel.Color">Vista previa</span>
+                                </div>
+                            </div>
+                            
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-secondary" @onclick="CloseModal">Cancelar</button>
+                                <button type="submit" class="btn btn-primary" disabled="@isSaving">
+                                    @if (isSaving)
+                                    {
+                                        <span class="spinner-border spinner-border-sm me-2"></span>
+                                    }
+                                    Guardar
+                                </button>
+                            </div>
+                        </EditForm>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+}
+
+<style>
+    .categoria-card {
+        transition: transform 0.2s, box-shadow 0.2s;
+    }
+    
+    .categoria-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    }
+    
+    .categoria-color-dot {
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        display: inline-block;
+    }
+</style>
+
+@code {
+    private List<CategoriaDto> categorias = new();
+    private bool isLoading = true;
+    private bool showModal = false;
+    private bool isSaving = false;
+    private string? modalError;
+    private CategoriaDto? editingCategoria;
+    private CategoriaFormModel categoriaModel = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!AppState.IsAuthenticated)
+            return;
+
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        
+        try
+        {
+            var result = await ApiService.GetCategoriasUsuarioAsync(AppState.UsuarioId!.Value);
+            if (result?.Success == true && result.Data != null)
+            {
+                categorias = result.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Categorias LoadData error: {ex}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ShowNewCategoriaModal()
+    {
+        editingCategoria = null;
+        categoriaModel = new CategoriaFormModel { Color = "#3498db" };
+        modalError = null;
+        showModal = true;
+    }
+
+    private void ShowEditCategoriaModal(CategoriaDto categoria)
+    {
+        editingCategoria = categoria;
+        categoriaModel = new CategoriaFormModel
+        {
+            Nombre = categoria.Nombre,
+            Color = categoria.Color ?? "#3498db"
+        };
+        modalError = null;
+        showModal = true;
+    }
+
+    private void CloseModal()
+    {
+        showModal = false;
+        editingCategoria = null;
+        modalError = null;
+    }
+
+    private async Task SaveCategoria()
+    {
+        if (string.IsNullOrWhiteSpace(categoriaModel.Nombre))
+        {
+            modalError = "El nombre es requerido";
+            return;
+        }
+        
+        isSaving = true;
+        modalError = null;
+        
+        try
+        {
+            if (editingCategoria == null)
+            {
+                // Create new category
+                var dto = new CategoriaCreateDto(
+                    AppState.UsuarioId!.Value,
+                    categoriaModel.Nombre,
+                    categoriaModel.Color
+                );
+                
+                var result = await ApiService.CreateCategoriaAsync(dto);
+                if (result?.Success == true)
+                {
+                    CloseModal();
+                    await LoadData();
+                }
+                else
+                {
+                    modalError = result?.Message ?? "Error al crear categoría";
+                }
+            }
+            else
+            {
+                // Update existing category
+                var dto = new CategoriaUpdateDto(
+                    categoriaModel.Nombre,
+                    categoriaModel.Color
+                );
+                
+                var result = await ApiService.UpdateCategoriaAsync(editingCategoria.Id, dto);
+                if (result?.Success == true)
+                {
+                    CloseModal();
+                    await LoadData();
+                }
+                else
+                {
+                    modalError = result?.Message ?? "Error al actualizar categoría";
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            modalError = "Error: " + ex.Message;
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private async Task DeleteCategoria(int categoriaId)
+    {
+        var result = await ApiService.DeleteCategoriaAsync(categoriaId);
+        if (result?.Success == true)
+        {
+            await LoadData();
+        }
+    }
+
+    private class CategoriaFormModel
+    {
+        public string Nombre { get; set; } = "";
+        public string Color { get; set; } = "#3498db";
+    }
+}

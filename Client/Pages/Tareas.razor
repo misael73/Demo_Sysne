@@ -1,0 +1,1138 @@
+@page "/tareas"
+@page "/tareas/nueva"
+@inject ApiService ApiService
+@inject AppStateService AppState
+@inject NavigationManager Navigation
+
+<PageTitle>TaskFlow - Gestión de Tareas</PageTitle>
+
+@if (!AppState.IsAuthenticated)
+{
+    Navigation.NavigateTo("/login");
+    return;
+}
+else
+{
+    <!-- Header -->
+    <div class="taskflow-header d-flex justify-content-between align-items-center mb-4 p-3 bg-white rounded shadow-sm">
+        <div class="d-flex align-items-center">
+            <span class="fs-4 me-2">📋</span>
+            <h4 class="mb-0 fw-bold" style="color: #4f46e5;">TaskFlow</h4>
+        </div>
+        <div class="d-flex align-items-center gap-3">
+            <button class="btn btn-light position-relative">
+                🔔
+                @if (GetPendingCount() > 0)
+                {
+                    <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
+                        @GetPendingCount()
+                    </span>
+                }
+            </button>
+            <div class="dropdown">
+                <button class="btn btn-light dropdown-toggle" type="button" data-bs-toggle="dropdown">
+                    👤 @AppState.UsuarioNombre
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                    <li><a class="dropdown-item" href="/perfil">⚙️ Perfil</a></li>
+                    <li><hr class="dropdown-divider" /></li>
+                    <li><a class="dropdown-item text-danger" href="/" @onclick="Logout">🚪 Cerrar Sesión</a></li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- Stats Cards -->
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm stat-card">
+                <div class="card-body d-flex align-items-center">
+                    <div class="stat-icon bg-primary bg-opacity-10 text-primary">📊</div>
+                    <div class="ms-3">
+                        <h3 class="mb-0 fw-bold">@tareas.Count</h3>
+                        <small class="text-muted">Total</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm stat-card">
+                <div class="card-body d-flex align-items-center">
+                    <div class="stat-icon bg-warning bg-opacity-10 text-warning">⏳</div>
+                    <div class="ms-3">
+                        <h3 class="mb-0 fw-bold">@GetPendingCount()</h3>
+                        <small class="text-muted">Pendientes</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm stat-card">
+                <div class="card-body d-flex align-items-center">
+                    <div class="stat-icon bg-info bg-opacity-10 text-info">🔄</div>
+                    <div class="ms-3">
+                        <h3 class="mb-0 fw-bold">@GetInProgressCount()</h3>
+                        <small class="text-muted">En Curso</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm stat-card">
+                <div class="card-body d-flex align-items-center">
+                    <div class="stat-icon bg-success bg-opacity-10 text-success">✅</div>
+                    <div class="ms-3">
+                        <h3 class="mb-0 fw-bold">@GetCompletedCount()</h3>
+                        <small class="text-muted">Completas</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Content with Sidebar -->
+    <div class="row">
+        <!-- Categories Sidebar -->
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white border-0">
+                    <h6 class="mb-0 fw-bold">📁 CATEGORÍAS</h6>
+                </div>
+                <div class="card-body p-2">
+                    <div class="category-list">
+                        <a href="javascript:void(0)" 
+                           class="category-item @(categoriaFilter == null ? "active" : "")"
+                           @onclick="() => SetCategoryFilter(null)">
+                            <span class="category-dot" style="background-color: #6c757d;"></span>
+                            <span class="category-name">Todas</span>
+                            <span class="category-count">@tareas.Count</span>
+                        </a>
+                        
+                        @foreach (var cat in categorias)
+                        {
+                            var catCount = tareas.Count(t => t.CategoriaId == cat.Id);
+                            <a href="javascript:void(0)" 
+                               class="category-item @(categoriaFilter == cat.Id ? "active" : "")"
+                               @onclick="() => SetCategoryFilter(cat.Id)">
+                                <span class="category-dot" style="background-color: @(cat.Color ?? "#6c757d");"></span>
+                                <span class="category-name">@cat.Nombre</span>
+                                <span class="category-count">@catCount</span>
+                            </a>
+                        }
+                    </div>
+                    
+                    <hr />
+                    <button class="btn btn-outline-primary btn-sm w-100" @onclick="ShowNewCategoriaModal">
+                        + Categoría
+                    </button>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Main Tasks Area -->
+        <div class="col-md-9">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <h6 class="mb-0 fw-bold">MIS TAREAS</h6>
+                    <button class="btn btn-primary btn-sm" @onclick="ShowNewTareaModal">
+                        + Nueva Tarea
+                    </button>
+                </div>
+                
+                <!-- Filters Row -->
+                <div class="card-body border-bottom">
+                    <div class="row g-2 align-items-end">
+                        <div class="col-md-2">
+                            <label class="form-label small mb-1">Estado</label>
+                            <select class="form-select form-select-sm" @onchange="OnEstadoFilterChanged">
+                                <option value="">Todos</option>
+                                <option value="pendiente">Pendiente</option>
+                                <option value="en_progreso">En Progreso</option>
+                                <option value="completada">Completada</option>
+                                <option value="bloqueada">Bloqueada</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small mb-1">Prioridad</label>
+                            <select class="form-select form-select-sm" @onchange="OnPrioridadFilterChanged">
+                                <option value="">Todas</option>
+                                <option value="alta">🔴 Alta</option>
+                                <option value="media">🟡 Media</option>
+                                <option value="baja">🔵 Baja</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small mb-1">Tipo</label>
+                            <select class="form-select form-select-sm" @onchange="OnTipoFilterChanged">
+                                <option value="">Todos</option>
+                                <option value="normal">📌 Normal</option>
+                                <option value="programada">📅 Programada</option>
+                                <option value="checklist">☑️ Checklist</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small mb-1">Buscar</label>
+                            <input type="text" class="form-control form-control-sm" 
+                                   placeholder="🔍 Buscar..." 
+                                   @bind="searchFilter" 
+                                   @bind:event="oninput"
+                                   @onkeyup="ApplyFilters" />
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tasks List -->
+                <div class="card-body">
+                    @if (isLoading)
+                    {
+                        <div class="text-center py-5">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Cargando...</span>
+                            </div>
+                        </div>
+                    }
+                    else if (filteredTareas.Count == 0)
+                    {
+                        <div class="text-center py-5">
+                            <p class="text-muted mb-3">No hay tareas para mostrar</p>
+                            <button class="btn btn-primary" @onclick="ShowNewTareaModal">Crear Primera Tarea</button>
+                        </div>
+                    }
+                    else
+                    {
+                        @foreach (var tarea in filteredTareas)
+                        {
+                            <div class="task-item @(tarea.Estado == "bloqueada" ? "task-blocked" : "")" 
+                                 @onclick="@(() => NavigateToDetail(tarea.Id))"
+                                 @onkeydown="@(e => { if (e.Key == "Enter") NavigateToDetail(tarea.Id); })"
+                                 tabindex="0"
+                                 role="button"
+                                 style="border-left: 4px solid @(tarea.CategoriaColor ?? "#6c757d");">
+                                
+                                <div class="d-flex justify-content-between align-items-start">
+                                    <div class="task-main flex-grow-1">
+                                        <div class="d-flex align-items-center gap-2 mb-1">
+                                            @if (tarea.Estado == "bloqueada")
+                                            {
+                                                <span class="task-icon">🔒</span>
+                                            }
+                                            else if (tarea.Estado == "completada")
+                                            {
+                                                <span class="task-icon">✅</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="task-icon">⬜</span>
+                                            }
+                                            
+                                            <span class="task-type-icon">
+                                                @switch (tarea.TipoTarea)
+                                                {
+                                                    case "normal": <span>📌</span> break;
+                                                    case "programada": <span>📅</span> break;
+                                                    case "checklist": <span>☑️</span> break;
+                                                }
+                                            </span>
+                                            
+                                            <h6 class="task-title mb-0 @(tarea.Estado == "completada" ? "text-decoration-line-through text-muted" : "")">
+                                                @tarea.Titulo
+                                            </h6>
+                                        </div>
+                                        
+                                        @if (!string.IsNullOrEmpty(tarea.Descripcion))
+                                        {
+                                            <p class="task-description text-muted small mb-1 ms-4">
+                                                @(tarea.Descripcion.Length > 80 ? tarea.Descripcion[..80] + "..." : tarea.Descripcion)
+                                            </p>
+                                        }
+                                        
+                                        @if (tarea.TipoTarea == "programada" && tarea.FechaInicio.HasValue)
+                                                                                {
+                                            <div class="ms-4">
+                                                <small class="text-muted">
+                                                    @if (!string.IsNullOrEmpty(GetDiasSemanaDisplay(tarea.DiasSemana)))
+                                                    {
+                                                        <span>@GetDiasSemanaDisplay(tarea.DiasSemana) • </span>
+                                                    }
+                                                    @if (tarea.HoraInicio.HasValue && tarea.HoraFin.HasValue)
+                                                    {
+                                                        <span>@tarea.HoraInicio?.ToString("HH:mm")-@tarea.HoraFin?.ToString("HH:mm") • </span>
+                                                    }
+                                                    @if (tarea.TiempoEstimadoMinutos.HasValue)
+                                                    {
+                                                        <span>@(tarea.TiempoEstimadoMinutos) min</span>
+                                                    }
+                                                </small>
+                                            </div>
+                                        }
+                                        
+                                        @if (tarea.TipoTarea == "checklist" && tarea.PorcentajeAvance.HasValue)
+                                        {
+                                            <div class="d-flex align-items-center gap-2 ms-4 mt-1">
+                                                <div class="progress flex-grow-1" style="height: 8px; max-width: 150px;">
+                                                    <div class="progress-bar @GetProgressBarClass((int)tarea.PorcentajeAvance.Value)" 
+                                                         role="progressbar" 
+                                                         style="width: @tarea.PorcentajeAvance%"
+                                                         aria-valuenow="@tarea.PorcentajeAvance" 
+                                                         aria-valuemin="0" 
+                                                         aria-valuemax="100">
+                                                    </div>
+                                                </div>
+                                                <small class="text-muted">@tarea.PorcentajeAvance%</small>
+                                            </div>
+                                        }
+                                        
+                                        @if (tarea.Estado == "bloqueada")
+                                        {
+                                            <div class="ms-4 mt-1">
+                                                <small class="text-danger">⚠️ Bloqueada: esperando dependencias</small>
+                                            </div>
+                                        }
+                                    </div>
+                                    
+                                    <div class="task-meta d-flex align-items-center gap-2">
+                                        @if (!string.IsNullOrEmpty(tarea.CategoriaNombre))
+                                        {
+                                            <span class="badge" style="background-color: @(tarea.CategoriaColor ?? "#6c757d"); font-size: 0.7rem;">
+                                                @tarea.CategoriaNombre
+                                            </span>
+                                        }
+                                        <span class="badge @GetPrioridadBadgeClass(tarea.Prioridad)" style="font-size: 0.7rem;">
+                                            📌 @tarea.Prioridad
+                                        </span>
+                                    </div>
+                                </div>
+                                
+                                <div class="task-actions mt-2 ms-4" @onclick:stopPropagation="true">
+                                    @if (tarea.Estado == "pendiente")
+                                    {
+                                        <button class="btn btn-sm btn-outline-primary" @onclick="@(() => CambiarEstado(tarea.Id, "en_progreso"))">
+                                            ▶️ Iniciar
+                                        </button>
+                                    }
+                                    else if (tarea.Estado == "en_progreso")
+                                    {
+                                        <button class="btn btn-sm btn-outline-success" @onclick="@(() => CambiarEstado(tarea.Id, "completada"))">
+                                            ✅ Completar
+                                        </button>
+                                    }
+                                    <button class="btn btn-sm btn-outline-secondary" @onclick="() => ShowEditTareaModal(tarea)">
+                                        ✏️
+                                    </button>
+                                    <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteTarea(tarea.Id)">
+                                        🗑️
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal for New/Edit Tarea -->
+    @if (showModal)
+    {
+        <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+            <div class="modal-dialog modal-lg">
+                <div class="modal-content">
+                    <div class="modal-header bg-primary text-white">
+                        <h5 class="modal-title">@(editingTarea == null ? "✨ Nueva Tarea" : "✏️ Editar Tarea")</h5>
+                        <button type="button" class="btn-close btn-close-white" @onclick="CloseModal"></button>
+                    </div>
+                    <div class="modal-body">
+                        @if (!string.IsNullOrEmpty(modalError))
+                        {
+                            <div class="alert alert-danger">@modalError</div>
+                        }
+                        
+                        <EditForm Model="tareaModel" OnValidSubmit="SaveTarea">
+                            <div class="mb-3">
+                                <label class="form-label fw-bold">Título *</label>
+                                <InputText class="form-control" @bind-Value="tareaModel.Titulo" placeholder="¿Qué necesitas hacer?" />
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label class="form-label">Descripción</label>
+                                <InputTextArea class="form-control" @bind-Value="tareaModel.Descripcion" rows="2" placeholder="Detalles adicionales..." />
+                            </div>
+                            
+                            <div class="row">
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label">Categoría</label>
+                                    <InputSelect class="form-select" @bind-Value="tareaModel.CategoriaId">
+                                        <option value="">Sin categoría</option>
+                                        @foreach (var cat in categorias)
+                                        {
+                                            <option value="@cat.Id">@cat.Nombre</option>
+                                        }
+                                    </InputSelect>
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label">Prioridad</label>
+                                    <InputSelect class="form-select" @bind-Value="tareaModel.Prioridad">
+                                        <option value="baja">🔵 Baja</option>
+                                        <option value="media">🟡 Media</option>
+                                        <option value="alta">🔴 Alta</option>
+                                    </InputSelect>
+                                </div>
+                            </div>
+                            
+                            <!-- Task Type Selection -->
+                            <div class="mb-3">
+                                <label class="form-label fw-bold">Tipo de tarea</label>
+                                <div class="task-type-selector d-flex gap-3">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="radio" name="tipoTarea" id="tipoNormal" 
+                                               value="normal" checked="@(tareaModel.TipoTarea == "normal")"
+                                               @onchange="@(() => tareaModel.TipoTarea = "normal")" />
+                                        <label class="form-check-label" for="tipoNormal">📌 Normal</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="radio" name="tipoTarea" id="tipoProgramada" 
+                                               value="programada" checked="@(tareaModel.TipoTarea == "programada")"
+                                               @onchange="@(() => tareaModel.TipoTarea = "programada")" />
+                                        <label class="form-check-label" for="tipoProgramada">📅 Programada</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="radio" name="tipoTarea" id="tipoChecklist" 
+                                               value="checklist" checked="@(tareaModel.TipoTarea == "checklist")"
+                                               @onchange="@(() => tareaModel.TipoTarea = "checklist")" />
+                                        <label class="form-check-label" for="tipoChecklist">☑️ Checklist</label>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <!-- Scheduled Task Options -->
+                            @if (tareaModel.TipoTarea == "programada")
+                            {
+                                <div class="card mb-3 border-info">
+                                    <div class="card-header bg-info bg-opacity-10">
+                                        <h6 class="mb-0">📅 Programación</h6>
+                                    </div>
+                                    <div class="card-body">
+                                        <div class="row">
+                                            <div class="col-md-6 mb-3">
+                                                <label class="form-label">📅 Fecha inicio</label>
+                                                <InputDate class="form-control" @bind-Value="tareaModel.FechaInicio" />
+                                            </div>
+                                            <div class="col-md-6 mb-3">
+                                                <label class="form-label">📅 Fecha fin</label>
+                                                <InputDate class="form-control" @bind-Value="tareaModel.FechaFin" />
+                                            </div>
+                                        </div>
+                                        <div class="row">
+                                            <div class="col-md-4 mb-3">
+                                                <label class="form-label">🕐 Hora inicio</label>
+                                                <InputText class="form-control" type="time" @bind-Value="tareaModel.HoraInicioStr" />
+                                            </div>
+                                            <div class="col-md-4 mb-3">
+                                                <label class="form-label">🕐 Hora fin</label>
+                                                <InputText class="form-control" type="time" @bind-Value="tareaModel.HoraFinStr" />
+                                            </div>
+                                            <div class="col-md-4 mb-3">
+                                                <label class="form-label">⏱️ Tiempo estimado</label>
+                                                <div class="input-group">
+                                                    <InputNumber class="form-control" @bind-Value="tareaModel.TiempoEstimadoMinutos" />
+                                                    <span class="input-group-text">min</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        
+                                        <div class="mb-3">
+                                            <label class="form-label">📆 Repetir en días</label>
+                                            <div class="day-selector d-flex gap-2">
+                                                @foreach (var dia in diasSemana)
+                                                {
+                                                    var isSelected = selectedDias.Contains(dia);
+                                                    <button type="button" 
+                                                            class="btn @(isSelected ? "btn-primary" : "btn-outline-secondary") day-btn"
+                                                            @onclick="@(() => ToggleDia(dia))">
+                                                        @dia
+                                                    </button>
+                                                }
+                                            </div>
+                                            <small class="text-muted">@GetSelectedDiasText()</small>
+                                        </div>
+                                        
+                                        @if (editingTarea == null && availableTareasForDependency.Count > 0)
+                                        {
+                                            <hr />
+                                            <div class="mb-0">
+                                                <div class="form-check form-switch mb-2">
+                                                    <input class="form-check-input" type="checkbox" id="esDependiente" 
+                                                           checked="@esDependiente" @onchange="ToggleEsDependiente" />
+                                                    <label class="form-check-label fw-bold" for="esDependiente">
+                                                        🔗 Es dependiente de otra tarea
+                                                    </label>
+                                                </div>
+                                                @if (esDependiente)
+                                                {
+                                                    <div class="ps-4">
+                                                        <p class="text-muted small mb-2">Selecciona las tareas de las que depende:</p>
+                                                        <div class="dependencies-list border rounded p-2" style="max-height: 120px; overflow-y: auto;">
+                                                            @foreach (var tarea in availableTareasForDependency)
+                                                            {
+                                                                <div class="form-check">
+                                                                    <input class="form-check-input" type="checkbox" 
+                                                                           id="prog_dep_@tarea.Id"
+                                                                           checked="@selectedDependencies.Contains(tarea.Id)"
+                                                                           @onchange="@(() => ToggleDependency(tarea.Id))" />
+                                                                    <label class="form-check-label small" for="prog_dep_@tarea.Id">
+                                                                        @tarea.Titulo
+                                                                    </label>
+                                                                </div>
+                                                            }
+                                                        </div>
+                                                        @if (selectedDependencies.Count > 0)
+                                                        {
+                                                            <div class="alert alert-warning mt-2 mb-0 py-2">
+                                                                <small>⚠️ Esta tarea iniciará BLOQUEADA hasta completar las tareas seleccionadas.</small>
+                                                            </div>
+                                                        }
+                                                    </div>
+                                                }
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                            
+                            <!-- Checklist Items -->
+                            @if (tareaModel.TipoTarea == "checklist" && editingTarea == null)
+                            {
+                                <div class="card mb-3 border-success">
+                                    <div class="card-header bg-success bg-opacity-10">
+                                        <h6 class="mb-0">📋 Items del Checklist</h6>
+                                    </div>
+                                    <div class="card-body">
+                                        @for (int i = 0; i < checklistItemsTemp.Count; i++)
+                                        {
+                                            var index = i;
+                                            <div class="input-group mb-2">
+                                                <input type="text" class="form-control" 
+                                                       value="@checklistItemsTemp[index]"
+                                                       @onchange="@((ChangeEventArgs e) => checklistItemsTemp[index] = e.Value?.ToString() ?? "")"
+                                                       placeholder="Descripción del item" />
+                                                <button type="button" class="btn btn-outline-danger" @onclick="@(() => RemoveChecklistItemTemp(index))">
+                                                    🗑️
+                                                </button>
+                                            </div>
+                                        }
+                                        <button type="button" class="btn btn-outline-primary btn-sm" @onclick="AddChecklistItemTemp">
+                                            + Agregar item
+                                        </button>
+                                    </div>
+                                </div>
+                            }
+                            
+                            <!-- Dependencies Section for non-programada tasks -->
+                            @if (editingTarea == null && availableTareasForDependency.Count > 0 && tareaModel.TipoTarea != "programada")
+                            {
+                                <div class="card mb-3 border-warning">
+                                    <div class="card-header bg-warning bg-opacity-10">
+                                        <h6 class="mb-0">🔗 Dependencias (opcional)</h6>
+                                    </div>
+                                    <div class="card-body">
+                                        <p class="text-muted small mb-2">Esta tarea depende de:</p>
+                                        <div class="dependencies-list" style="max-height: 150px; overflow-y: auto;">
+                                            @foreach (var tarea in availableTareasForDependency)
+                                            {
+                                                <div class="form-check">
+                                                    <input class="form-check-input" type="checkbox" 
+                                                           id="dep_@tarea.Id"
+                                                           checked="@selectedDependencies.Contains(tarea.Id)"
+                                                           @onchange="@(() => ToggleDependency(tarea.Id))" />
+                                                    <label class="form-check-label" for="dep_@tarea.Id">
+                                                        @tarea.Titulo
+                                                    </label>
+                                                </div>
+                                            }
+                                        </div>
+                                        @if (selectedDependencies.Count > 0)
+                                        {
+                                            <div class="alert alert-warning mt-2 mb-0 py-2">
+                                                <small>⚠️ Esta tarea iniciará BLOQUEADA hasta completar las tareas seleccionadas.</small>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                            
+                            <div class="modal-footer px-0 pb-0">
+                                <button type="button" class="btn btn-secondary" @onclick="CloseModal">Cancelar</button>
+                                <button type="submit" class="btn btn-primary" disabled="@isSaving">
+                                    @if (isSaving)
+                                    {
+                                        <span class="spinner-border spinner-border-sm me-2"></span>
+                                    }
+                                    ✅ @(editingTarea == null ? "Crear Tarea" : "Guardar Cambios")
+                                </button>
+                            </div>
+                        </EditForm>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+    
+    <!-- Modal for New Category -->
+    @if (showCategoriaModal)
+    {
+        <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+            <div class="modal-dialog modal-sm">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Nueva Categoría</h5>
+                        <button type="button" class="btn-close" @onclick="CloseCategoriaModal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label">Nombre</label>
+                            <input type="text" class="form-control" @bind="nuevaCategoria.Nombre" placeholder="Ej: Trabajo" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Color</label>
+                            <input type="color" class="form-control form-control-color w-100" @bind="nuevaCategoria.Color" />
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button class="btn btn-secondary" @onclick="CloseCategoriaModal">Cancelar</button>
+                        <button class="btn btn-primary" @onclick="SaveCategoria">Guardar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+}
+
+<style>
+    .stat-card {
+        transition: transform 0.2s;
+    }
+    .stat-card:hover {
+        transform: translateY(-2px);
+    }
+    .stat-icon {
+        width: 48px;
+        height: 48px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.5rem;
+    }
+    
+    .category-list {
+        display: flex;
+        flex-direction: column;
+    }
+    .category-item {
+        display: flex;
+        align-items: center;
+        padding: 8px 12px;
+        border-radius: 6px;
+        text-decoration: none;
+        color: #333;
+        cursor: pointer;
+        transition: background-color 0.2s;
+    }
+    .category-item:hover, .category-item.active {
+        background-color: #f0f0f0;
+    }
+    .category-dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        margin-right: 10px;
+    }
+    .category-name {
+        flex-grow: 1;
+    }
+    .category-count {
+        background-color: #e9ecef;
+        padding: 2px 8px;
+        border-radius: 12px;
+        font-size: 0.75rem;
+    }
+    
+    .task-item {
+        padding: 12px 16px;
+        border-bottom: 1px solid #eee;
+        transition: background-color 0.2s;
+        cursor: pointer;
+    }
+    .task-item:hover {
+        background-color: #f8f9fa;
+    }
+    .task-item.task-blocked {
+        background-color: #fff5f5;
+    }
+    .task-title {
+        font-weight: 500;
+    }
+    .task-actions {
+        opacity: 0;
+        transition: opacity 0.2s;
+    }
+    .task-item:hover .task-actions {
+        opacity: 1;
+    }
+    
+    .day-btn {
+        width: 36px;
+        height: 36px;
+        padding: 0;
+        border-radius: 50%;
+        font-size: 0.8rem;
+    }
+    
+    .task-type-selector .form-check {
+        padding: 10px 16px;
+        border: 1px solid #dee2e6;
+        border-radius: 8px;
+        margin: 0;
+    }
+    .task-type-selector .form-check:has(:checked) {
+        border-color: #4f46e5;
+        background-color: #f5f3ff;
+    }
+</style>
+
+@code {
+    private List<TareaDto> tareas = new();
+    private List<TareaDto> filteredTareas = new();
+    private List<CategoriaDto> categorias = new();
+    private bool isLoading = true;
+    private bool showModal = false;
+    private bool showCategoriaModal = false;
+    private bool isSaving = false;
+    private string? modalError;
+    private TareaDto? editingTarea;
+    private TareaFormModel tareaModel = new();
+    
+    private string? estadoFilter;
+    private int? categoriaFilter;
+    private string? prioridadFilter;
+    private string? tipoFilter;
+    private string searchFilter = "";
+    
+    // Checklist items for new tasks
+    private List<string> checklistItemsTemp = new();
+    
+    // Dependencies
+    private List<TareaDto> availableTareasForDependency = new();
+    private HashSet<int> selectedDependencies = new();
+    private bool esDependiente = false;
+    
+    // Day of week selector - array instead of redundant dictionary
+    private readonly string[] diasSemana = new[] { "L", "M", "X", "J", "V", "S", "D" };
+    private HashSet<string> selectedDias = new();
+    
+    // Day of week display mappings (readonly to avoid repeated allocations)
+    private static readonly Dictionary<string, string> diasMapping = new()
+    {
+        { "L", "Lunes" }, { "M", "Martes" }, { "X", "Miércoles" }, 
+        { "J", "Jueves" }, { "V", "Viernes" }, { "S", "Sábado" }, { "D", "Domingo" }
+    };
+    
+    private static readonly Dictionary<char, string> diasMappingShort = new()
+    {
+        { 'L', "Lun" }, { 'M', "Mar" }, { 'X', "Mié" }, 
+        { 'J', "Jue" }, { 'V', "Vie" }, { 'S', "Sáb" }, { 'D', "Dom" }
+    };
+    
+    // New category
+    private CategoriaCreateModel nuevaCategoria = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!AppState.IsAuthenticated)
+            return;
+
+        await LoadData();
+        
+        // Check if we should show the new task modal
+        if (Navigation.Uri.Contains("/nueva"))
+        {
+            ShowNewTareaModal();
+        }
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        
+        try
+        {
+            var tareasResult = await ApiService.GetTareasUsuarioAsync(AppState.UsuarioId!.Value);
+            if (tareasResult?.Success == true && tareasResult.Data != null)
+            {
+                tareas = tareasResult.Data;
+                ApplyFilters();
+            }
+
+            var categoriasResult = await ApiService.GetCategoriasUsuarioAsync(AppState.UsuarioId!.Value);
+            if (categoriasResult?.Success == true && categoriasResult.Data != null)
+            {
+                categorias = categoriasResult.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Tareas LoadData error: {ex}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ApplyFilters()
+    {
+        filteredTareas = tareas
+            .Where(t => string.IsNullOrEmpty(estadoFilter) || t.Estado == estadoFilter)
+            .Where(t => !categoriaFilter.HasValue || t.CategoriaId == categoriaFilter)
+            .Where(t => string.IsNullOrEmpty(prioridadFilter) || t.Prioridad == prioridadFilter)
+            .Where(t => string.IsNullOrEmpty(tipoFilter) || t.TipoTarea == tipoFilter)
+            .Where(t => string.IsNullOrEmpty(searchFilter) || 
+                        (t.Titulo?.Contains(searchFilter, StringComparison.OrdinalIgnoreCase) == true) ||
+                        (t.Descripcion?.Contains(searchFilter, StringComparison.OrdinalIgnoreCase) == true))
+            .ToList();
+    }
+
+    private void OnEstadoFilterChanged(ChangeEventArgs e)
+    {
+        estadoFilter = e.Value?.ToString();
+        ApplyFilters();
+    }
+
+    private void SetCategoryFilter(int? catId)
+    {
+        categoriaFilter = catId;
+        ApplyFilters();
+    }
+
+    private void OnPrioridadFilterChanged(ChangeEventArgs e)
+    {
+        prioridadFilter = e.Value?.ToString();
+        ApplyFilters();
+    }
+
+    private void OnTipoFilterChanged(ChangeEventArgs e)
+    {
+        tipoFilter = e.Value?.ToString();
+        ApplyFilters();
+    }
+    
+    // Stats helpers
+    private int GetPendingCount() => tareas.Count(t => t.Estado == "pendiente" || t.Estado == "bloqueada");
+    private int GetInProgressCount() => tareas.Count(t => t.Estado == "en_progreso");
+    private int GetCompletedCount() => tareas.Count(t => t.Estado == "completada");
+
+    private void NavigateToDetail(int tareaId)
+    {
+        Navigation.NavigateTo($"/tarea/{tareaId}");
+    }
+
+    private void ShowNewTareaModal()
+    {
+        editingTarea = null;
+        tareaModel = new TareaFormModel();
+        checklistItemsTemp = new List<string>();
+        selectedDependencies = new HashSet<int>();
+        selectedDias = new HashSet<string>();
+        esDependiente = false;
+        modalError = null;
+        
+        // Load available tasks for dependencies (only non-blocked, non-completed)
+        availableTareasForDependency = tareas
+            .Where(t => t.Estado != "completada")
+            .ToList();
+        
+        showModal = true;
+    }
+    
+    private void AddChecklistItemTemp()
+    {
+        checklistItemsTemp.Add("");
+    }
+    
+    private void RemoveChecklistItemTemp(int index)
+    {
+        if (index >= 0 && index < checklistItemsTemp.Count)
+        {
+            checklistItemsTemp.RemoveAt(index);
+        }
+    }
+    
+    private void ToggleDependency(int tareaId)
+    {
+        if (selectedDependencies.Contains(tareaId))
+            selectedDependencies.Remove(tareaId);
+        else
+            selectedDependencies.Add(tareaId);
+    }
+    
+    private void ToggleEsDependiente()
+    {
+        esDependiente = !esDependiente;
+        if (!esDependiente)
+        {
+            selectedDependencies.Clear();
+        }
+    }
+    
+    private void ToggleDia(string dia)
+    {
+        if (selectedDias.Contains(dia))
+            selectedDias.Remove(dia);
+        else
+            selectedDias.Add(dia);
+    }
+    
+        private string GetSelectedDiasText()
+    {
+        if (selectedDias.Count == 0) return "";
+        return string.Join(", ", selectedDias.OrderBy(d => "LMXJVSD".IndexOf(d)).Select(d => diasMapping.GetValueOrDefault(d, d)));
+    }
+    
+    private string GetDiasSemanaDisplay(string? diasSemanaStr)
+    {
+        if (string.IsNullOrEmpty(diasSemanaStr)) return "";
+        return string.Join(", ", diasSemanaStr.Where(c => diasMappingShort.ContainsKey(c)).Select(c => diasMappingShort[c]));
+    }
+
+    private void ShowEditTareaModal(TareaDto tarea)
+    {
+        editingTarea = tarea;
+        tareaModel = new TareaFormModel
+        {
+            Titulo = tarea.Titulo,
+            Descripcion = tarea.Descripcion ?? "",
+            CategoriaId = tarea.CategoriaId?.ToString() ?? "",
+            TipoTarea = tarea.TipoTarea ?? "normal",
+            Prioridad = tarea.Prioridad ?? "media",
+            TiempoEstimadoMinutos = tarea.TiempoEstimadoMinutos,
+            FechaInicio = tarea.FechaInicio?.ToDateTime(TimeOnly.MinValue),
+            FechaFin = tarea.FechaFin?.ToDateTime(TimeOnly.MinValue),
+            HoraInicioStr = tarea.HoraInicio?.ToString("HH:mm") ?? "",
+            HoraFinStr = tarea.HoraFin?.ToString("HH:mm") ?? ""
+        };
+        checklistItemsTemp = new List<string>();
+        selectedDependencies = new HashSet<int>();
+        selectedDias = new HashSet<string>(tarea.DiasSemana?.ToCharArray().Select(c => c.ToString()) ?? Array.Empty<string>());
+        modalError = null;
+        availableTareasForDependency = new();
+        showModal = true;
+    }
+
+    private void CloseModal()
+    {
+        showModal = false;
+        editingTarea = null;
+        modalError = null;
+    }
+
+    private async Task SaveTarea()
+    {
+        if (string.IsNullOrWhiteSpace(tareaModel.Titulo))
+        {
+            modalError = "El título es requerido";
+            return;
+        }
+        
+        isSaving = true;
+        modalError = null;
+        
+        try
+        {
+            // Build dias semana string
+            var diasSemanaStr = tareaModel.TipoTarea == "programada" && selectedDias.Count > 0
+                ? string.Join("", selectedDias.OrderBy(d => "LMXJVSD".IndexOf(d)))
+                : null;
+            
+            if (editingTarea == null)
+            {
+                // Create new task
+                var dto = new TareaCreateDto(
+                    AppState.UsuarioId!.Value,
+                    int.TryParse(tareaModel.CategoriaId, out var catId) ? catId : null,
+                    tareaModel.Titulo,
+                    tareaModel.Descripcion,
+                    tareaModel.TipoTarea,
+                    tareaModel.FechaInicio.HasValue ? DateOnly.FromDateTime(tareaModel.FechaInicio.Value) : null,
+                    tareaModel.FechaFin.HasValue ? DateOnly.FromDateTime(tareaModel.FechaFin.Value) : null,
+                    !string.IsNullOrEmpty(tareaModel.HoraInicioStr) ? TimeOnly.Parse(tareaModel.HoraInicioStr) : null,
+                    !string.IsNullOrEmpty(tareaModel.HoraFinStr) ? TimeOnly.Parse(tareaModel.HoraFinStr) : null,
+                    tareaModel.TiempoEstimadoMinutos,
+                    diasSemanaStr,
+                    tareaModel.Prioridad
+                );
+                
+                var result = await ApiService.CreateTareaAsync(dto);
+                if (result?.Success == true && result.Data != null)
+                {
+                    var newTareaId = result.Data.Id;
+                    
+                    // If it's a checklist task, create the checklist items
+                    if (tareaModel.TipoTarea == "checklist" && checklistItemsTemp.Count > 0)
+                    {
+                        int orden = 1;
+                        foreach (var item in checklistItemsTemp.Where(i => !string.IsNullOrWhiteSpace(i)))
+                        {
+                            var itemDto = new ChecklistItemCreateDto(newTareaId, item, orden++);
+                            await ApiService.CreateChecklistItemAsync(itemDto);
+                        }
+                    }
+                    
+                    // Create dependencies if any
+                                        foreach (var depTareaId in selectedDependencies)
+                    {
+                        await ApiService.CreateDependenciaAsync(new TareaDependenciaCreateDto(newTareaId, depTareaId));
+                    }
+                    
+                    CloseModal();
+                    await LoadData();
+                }
+                else
+                {
+                    modalError = result?.Message ?? "Error al crear tarea";
+                }
+            }
+            else
+            {
+                // Update existing task
+                var dto = new TareaUpdateDto(
+                    int.TryParse(tareaModel.CategoriaId, out var catId2) ? catId2 : null,
+                    tareaModel.Titulo,
+                    tareaModel.Descripcion,
+                    tareaModel.TipoTarea,
+                    tareaModel.FechaInicio.HasValue ? DateOnly.FromDateTime(tareaModel.FechaInicio.Value) : null,
+                    tareaModel.FechaFin.HasValue ? DateOnly.FromDateTime(tareaModel.FechaFin.Value) : null,
+                    !string.IsNullOrEmpty(tareaModel.HoraInicioStr) ? TimeOnly.Parse(tareaModel.HoraInicioStr) : null,
+                    !string.IsNullOrEmpty(tareaModel.HoraFinStr) ? TimeOnly.Parse(tareaModel.HoraFinStr) : null,
+                    tareaModel.TiempoEstimadoMinutos,
+                    diasSemanaStr,
+                    tareaModel.Prioridad,
+                    null
+                );
+                
+                var result = await ApiService.UpdateTareaAsync(editingTarea.Id, dto);
+                if (result?.Success == true)
+                {
+                    CloseModal();
+                    await LoadData();
+                }
+                else
+                {
+                    modalError = result?.Message ?? "Error al actualizar tarea";
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            modalError = "Error: " + ex.Message;
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private async Task CambiarEstado(int tareaId, string nuevoEstado)
+    {
+        var result = await ApiService.CambiarEstadoTareaAsync(tareaId, nuevoEstado);
+        if (result?.Success == true)
+        {
+            await LoadData();
+        }
+    }
+
+    private async Task DeleteTarea(int tareaId)
+    {
+        var result = await ApiService.DeleteTareaAsync(tareaId);
+        if (result?.Success == true)
+        {
+            await LoadData();
+        }
+    }
+    
+    private async Task Logout()
+    {
+        await AppState.ClearUsuarioAsync();
+        Navigation.NavigateTo("/");
+    }
+    
+    // Category modal
+    private void ShowNewCategoriaModal()
+    {
+        nuevaCategoria = new CategoriaCreateModel { Color = "#4f46e5" };
+        showCategoriaModal = true;
+    }
+    
+    private void CloseCategoriaModal()
+    {
+        showCategoriaModal = false;
+    }
+    
+    private async Task SaveCategoria()
+    {
+        if (string.IsNullOrWhiteSpace(nuevaCategoria.Nombre)) return;
+        
+        var dto = new CategoriaCreateDto(AppState.UsuarioId!.Value, nuevaCategoria.Nombre, nuevaCategoria.Color);
+        var result = await ApiService.CreateCategoriaAsync(dto);
+        if (result?.Success == true)
+        {
+            CloseCategoriaModal();
+            await LoadData();
+        }
+    }
+
+    private string GetEstadoBadgeClass(string? estado) => estado switch
+    {
+        "pendiente" => "bg-warning text-dark",
+        "en_progreso" => "bg-info",
+        "completada" => "bg-success",
+        "cancelada" => "bg-secondary",
+        "bloqueada" => "bg-danger",
+        _ => "bg-secondary"
+    };
+
+    private string GetPrioridadBadgeClass(string? prioridad) => prioridad switch
+    {
+        "alta" => "bg-danger",
+        "media" => "bg-warning text-dark",
+        "baja" => "bg-info",
+        _ => "bg-secondary"
+    };
+    
+    private string GetProgressBarClass(int percentage) => percentage switch
+    {
+        >= 100 => "bg-success",
+        >= 50 => "bg-info",
+        >= 25 => "bg-warning",
+        _ => "bg-secondary"
+    };
+
+    private class TareaFormModel
+    {
+        public string Titulo { get; set; } = "";
+        public string Descripcion { get; set; } = "";
+        public string CategoriaId { get; set; } = "";
+        public string TipoTarea { get; set; } = "normal";
+        public string Prioridad { get; set; } = "media";
+        public int? TiempoEstimadoMinutos { get; set; }
+        public DateTime? FechaInicio { get; set; }
+        public DateTime? FechaFin { get; set; }
+        public string HoraInicioStr { get; set; } = "";
+        public string HoraFinStr { get; set; } = "";
+    }
+    
+    private class CategoriaCreateModel
+    {
+        public string Nombre { get; set; } = "";
+        public string Color { get; set; } = "#4f46e5";
+    }
+}

@@ -1,0 +1,723 @@
+@page "/tarea/{TareaId:int}"
+@inject ApiService ApiService
+@inject AppStateService AppState
+@inject NavigationManager Navigation
+
+<PageTitle>Detalle de Tarea - Gestión de Tareas</PageTitle>
+
+@if (!AppState.IsAuthenticated)
+{
+    Navigation.NavigateTo("/login");
+    return;
+}
+else if (isLoading)
+{
+    <div class="text-center py-5">
+        <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Cargando...</span>
+        </div>
+    </div>
+}
+else if (tarea == null)
+{
+    <div class="alert alert-danger">
+        <p>Tarea no encontrada</p>
+        <a href="/tareas" class="btn btn-primary">Volver a Tareas</a>
+    </div>
+}
+else
+{
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-0">
+                    <li class="breadcrumb-item"><a href="/tareas">Tareas</a></li>
+                    <li class="breadcrumb-item active">@tarea.Titulo</li>
+                </ol>
+            </nav>
+        </div>
+        <a href="/tareas" class="btn btn-outline-secondary">
+            <span class="bi bi-arrow-left me-1"></span>Volver
+        </a>
+    </div>
+
+    <div class="row">
+        <!-- Task Info -->
+        <div class="col-lg-8">
+            <div class="card mb-4">
+                <div class="card-header d-flex justify-content-between align-items-center"
+                     style="border-left: 4px solid @(tarea.CategoriaColor ?? "#6c757d")">
+                    <h4 class="mb-0">@tarea.Titulo</h4>
+                    <div>
+                        <span class="badge @GetEstadoBadgeClass(tarea.Estado) me-2">@tarea.Estado</span>
+                        <span class="badge @GetPrioridadBadgeClass(tarea.Prioridad)">@tarea.Prioridad</span>
+                    </div>
+                </div>
+                <div class="card-body">
+                    @if (!string.IsNullOrEmpty(tarea.Descripcion))
+                    {
+                        <p>@tarea.Descripcion</p>
+                    }
+                    
+                    <div class="row">
+                        <div class="col-md-6">
+                            <p><strong>Tipo:</strong> 
+                                @switch (tarea.TipoTarea)
+                                {
+                                    case "normal": <span>📌 Normal</span> break;
+                                    case "programada": <span>📅 Programada</span> break;
+                                    case "checklist": <span>☑️ Checklist</span> break;
+                                }
+                            </p>
+                            @if (!string.IsNullOrEmpty(tarea.CategoriaNombre))
+                            {
+                                <p><strong>Categoría:</strong> 
+                                    <span class="badge" style="background-color: @(tarea.CategoriaColor ?? "#6c757d")">
+                                        @tarea.CategoriaNombre
+                                    </span>
+                                </p>
+                            }
+                        </div>
+                        <div class="col-md-6">
+                            @if (tarea.TipoTarea == "programada")
+                            {
+                                <p><strong>Fecha:</strong> @tarea.FechaInicio?.ToString("dd/MM/yyyy") - @tarea.FechaFin?.ToString("dd/MM/yyyy")</p>
+                                <p><strong>Hora:</strong> @tarea.HoraInicio?.ToString("HH:mm") - @tarea.HoraFin?.ToString("HH:mm")</p>
+                            }
+                            @if (tarea.TiempoEstimadoMinutos.HasValue)
+                            {
+                                <p><strong>Tiempo estimado:</strong> @tarea.TiempoEstimadoMinutos min</p>
+                            }
+                        </div>
+                    </div>
+
+                    @if (tarea.TipoTarea == "checklist")
+                    {
+                        <div class="progress mb-2" style="height: 20px;">
+                            <div class="progress-bar" role="progressbar" 
+                                 style="width: @(tarea.PorcentajeAvance ?? 0)%"
+                                 aria-valuenow="@(tarea.PorcentajeAvance ?? 0)" 
+                                 aria-valuemin="0" 
+                                 aria-valuemax="100">
+                                @(tarea.PorcentajeAvance ?? 0)%
+                            </div>
+                        </div>
+                    }
+
+                    <!-- Blocking Alert -->
+                    @if (esBloqueada)
+                    {
+                        <div class="alert alert-danger mb-3">
+                            <h6 class="mb-2">🔒 Esta tarea está bloqueada</h6>
+                            <p class="mb-2 small">Completa las siguientes tareas antes de poder trabajar en esta:</p>
+                            <ul class="mb-0 small">
+                                @foreach (var dep in dependenciasInfo.Where(d => !d.Completada))
+                                {
+                                    <li><a href="/tarea/@dep.TareaId">@dep.Titulo</a> (@dep.Estado)</li>
+                                }
+                            </ul>
+                        </div>
+                    }
+
+                    <!-- Action Buttons -->
+                    <div class="mt-3">
+                        @if (esBloqueada)
+                        {
+                            <span class="badge bg-danger">🔒 Bloqueada por dependencias</span>
+                        }
+                        else if (tarea.Estado == "pendiente")
+                        {
+                            <button class="btn btn-primary me-2" @onclick="@(() => CambiarEstado("en_progreso"))">
+                                ▶️ Iniciar
+                            </button>
+                        }
+                        else if (tarea.Estado == "en_progreso")
+                        {
+                            <button class="btn btn-success me-2" @onclick="@(() => CambiarEstado("completada"))">
+                                ✅ Completar
+                            </button>
+                        }
+                        else if (tarea.Estado == "completada")
+                        {
+                            <span class="badge bg-success me-2">✅ Completada</span>
+                        }
+                        @if (!esBloqueada)
+                        {
+                            <button class="btn btn-outline-secondary" @onclick="ShowEditModal">
+                                ✏️ Editar
+                            </button>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- Checklist Section (only for checklist type tasks) -->
+            @if (tarea.TipoTarea == "checklist")
+            {
+                <div class="card mb-4">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0">☑️ Checklist</h5>
+                        <button class="btn btn-sm btn-primary" @onclick="ShowNewChecklistItemModal">
+                            + Agregar Item
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        @if (checklistItems.Count == 0)
+                        {
+                            <p class="text-muted">No hay items en el checklist</p>
+                        }
+                        else
+                        {
+                            <ul class="list-group list-group-flush">
+                                @foreach (var item in checklistItems.OrderBy(i => i.Orden))
+                                {
+                                    <li class="list-group-item d-flex justify-content-between align-items-center @(loadingItems.Contains(item.Id) ? "opacity-50" : "")">
+                                        @if (loadingItems.Contains(item.Id))
+                                        {
+                                            <div class="d-flex align-items-center">
+                                                <div class="spinner-border spinner-border-sm me-2" role="status">
+                                                    <span class="visually-hidden">Guardando...</span>
+                                                </div>
+                                                <span class="text-muted">⏳ Guardando...</span>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <div class="form-check flex-grow-1">
+                                                <input class="form-check-input" type="checkbox" 
+                                                       checked="@(item.Completado ?? false)"
+                                                       @onchange="@(() => ToggleChecklistItem(item.Id))" />
+                                                <label class="form-check-label @(item.Completado == true ? "text-decoration-line-through text-muted" : "")">
+                                                    @if (item.Completado == true)
+                                                    {
+                                                        <span>✅ @item.Descripcion</span>
+                                                        @if (item.FechaCompletado.HasValue)
+                                                        {
+                                                            <br/><small class="text-muted">Completado: @item.FechaCompletado?.ToString("dd/MM/yyyy HH:mm")</small>
+                                                        }
+                                                    }
+                                                    else
+                                                    {
+                                                        <span>⬜ @item.Descripcion</span>
+                                                    }
+                                                </label>
+                                            </div>
+                                            <button class="btn btn-sm btn-outline-danger" @onclick="@(() => DeleteChecklistItem(item.Id))">
+                                                🗑️
+                                            </button>
+                                        }
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </div>
+                </div>
+            }
+
+            <!-- Notes Section -->
+            <div class="card mb-4">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">📝 Notas</h5>
+                    <button class="btn btn-sm btn-primary" @onclick="ShowNewNotaModal">
+                        + Agregar Nota
+                    </button>
+                </div>
+                <div class="card-body">
+                    @if (notas.Count == 0)
+                    {
+                        <p class="text-muted">No hay notas para esta tarea</p>
+                    }
+                    else
+                    {
+                        @foreach (var nota in notas.OrderByDescending(n => n.FechaCreacion))
+                        {
+                            <div class="card mb-2">
+                                <div class="card-body py-2">
+                                    <p class="mb-1">@nota.Contenido</p>
+                                    <small class="text-muted">@nota.FechaCreacion?.ToString("dd/MM/yyyy HH:mm")</small>
+                                    <button class="btn btn-sm btn-link text-danger float-end" @onclick="@(() => DeleteNota(nota.Id))">
+                                        Eliminar
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+        </div>
+
+        <!-- Dependencies Sidebar -->
+        <div class="col-lg-4">
+            <div class="card mb-4">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">🔗 Dependencias</h5>
+                    @if (tarea.Estado != "completada")
+                    {
+                        <button class="btn btn-sm btn-primary" @onclick="ShowAddDependenciaModal">
+                            + Agregar
+                        </button>
+                    }
+                    else
+                    {
+                        <span class="badge bg-secondary">Tarea completada</span>
+                    }
+                </div>
+                <div class="card-body">
+                    <h6>Depende de:</h6>
+                    @if (dependencias.Count == 0)
+                    {
+                        <p class="text-muted small">No depende de otras tareas</p>
+                    }
+                    else
+                    {
+                        <ul class="list-group list-group-flush mb-3">
+                            @foreach (var dep in dependencias)
+                            {
+                                <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+                                    <span>
+                                        @if (dep.TareaDependienteEstado == "completada")
+                                        {
+                                            <span class="text-success">✅</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-warning">⏳</span>
+                                        }
+                                        @dep.TareaDependienteTitulo
+                                    </span>
+                                    <button class="btn btn-sm btn-outline-danger" @onclick="@(() => DeleteDependencia(dep.Id))">
+                                        ✕
+                                    </button>
+                                </li>
+                            }
+                        </ul>
+                    }
+
+                    <h6 class="mt-3">Tareas que dependen de esta:</h6>
+                    @if (dependientes.Count == 0)
+                    {
+                        <p class="text-muted small">Ninguna tarea depende de esta</p>
+                    }
+                    else
+                    {
+                        <ul class="list-group list-group-flush">
+                            @foreach (var dep in dependientes)
+                            {
+                                <li class="list-group-item px-0">
+                                    @if (dep.TareaDependienteEstado == "bloqueada")
+                                    {
+                                        <span class="text-danger">🔒</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-success">🔓</span>
+                                    }
+                                    @dep.TareaDependienteTitulo
+                                </li>
+                            }
+                        </ul>
+                    }
+                </div>
+            </div>
+
+            <!-- Task Info Card -->
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0">📊 Información</h5>
+                </div>
+                <div class="card-body">
+                    <p><small class="text-muted">Creada:</small><br/>@tarea.FechaCreacion?.ToString("dd/MM/yyyy HH:mm")</p>
+                    @if (tarea.FechaActualizacion.HasValue)
+                    {
+                        <p><small class="text-muted">Actualizada:</small><br/>@tarea.FechaActualizacion?.ToString("dd/MM/yyyy HH:mm")</p>
+                    }
+                    @if (tarea.FechaCompletada.HasValue)
+                    {
+                        <p><small class="text-muted">Completada:</small><br/>@tarea.FechaCompletada?.ToString("dd/MM/yyyy HH:mm")</p>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Add Checklist Item -->
+    @if (showChecklistModal)
+    {
+        <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Agregar Item al Checklist</h5>
+                        <button type="button" class="btn-close" @onclick="CloseModals"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label">Descripción</label>
+                            <input type="text" class="form-control" @bind="newChecklistItem" placeholder="Descripción del item" />
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" @onclick="CloseModals">Cancelar</button>
+                        <button type="button" class="btn btn-primary" @onclick="AddChecklistItem">Agregar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- Modal: Add Nota -->
+    @if (showNotaModal)
+    {
+        <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Agregar Nota</h5>
+                        <button type="button" class="btn-close" @onclick="CloseModals"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label">Contenido</label>
+                            <textarea class="form-control" @bind="newNota" rows="3" placeholder="Escribe tu nota..."></textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" @onclick="CloseModals">Cancelar</button>
+                        <button type="button" class="btn btn-primary" @onclick="AddNota">Agregar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- Modal: Add Dependencia -->
+    @if (showDependenciaModal)
+    {
+        <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Agregar Dependencia</h5>
+                        <button type="button" class="btn-close" @onclick="CloseModals"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="text-muted">Selecciona la tarea de la que depende esta tarea:</p>
+                        <select class="form-select" @bind="selectedDependencia">
+                            <option value="">Seleccionar tarea...</option>
+                            @foreach (var tarea in availableTareas.Where(task => task.Id != TareaId))
+                            {
+                                <option value="@tarea.Id">@tarea.Titulo (@tarea.Estado)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" @onclick="CloseModals">Cancelar</button>
+                        <button type="button" class="btn btn-primary" @onclick="AddDependencia" disabled="@(selectedDependencia == null)">Agregar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- Celebration Modal -->
+    @if (showCelebration)
+    {
+        <div class="position-fixed top-50 start-50 translate-middle" style="z-index: 1060;">
+            <div class="card shadow-lg border-success" style="min-width: 350px;">
+                <div class="card-body text-center p-4">
+                    <div style="font-size: 4rem;">🎉</div>
+                    <h4 class="text-success mb-3">¡Tarea completada!</h4>
+                    @if (unblockedTasks.Count > 0)
+                    {
+                        <p class="mb-2">Se han desbloqueado las siguientes tareas:</p>
+                        <ul class="list-unstyled">
+                            @foreach (var taskName in unblockedTasks)
+                            {
+                                <li><span class="badge bg-success">🔓 @taskName</span></li>
+                            }
+                        </ul>
+                    }
+                    <button class="btn btn-success mt-2" @onclick="@(() => showCelebration = false)">
+                        ¡Genial!
+                    </button>
+                </div>
+            </div>
+        </div>
+        <div class="modal-backdrop show" style="z-index: 1050;"></div>
+    }
+}
+
+@code {
+    [Parameter]
+    public int TareaId { get; set; }
+
+    private TareaDto? tarea;
+    private List<ChecklistItemDto> checklistItems = new();
+    private List<NotasTareaDto> notas = new();
+    private List<TareaDependenciaDto> dependencias = new();
+    private List<TareaDependenciaDto> dependientes = new();
+    private List<TareaDto> availableTareas = new();
+    private List<DependenciaInfoDto> dependenciasInfo = new();
+    private bool esBloqueada = false;
+    private bool isLoading = true;
+
+    // Loading states for individual items
+    private HashSet<int> loadingItems = new();
+    
+    // Celebration state
+    private bool showCelebration = false;
+    private List<string> unblockedTasks = new();
+
+    // Modal states
+    private bool showChecklistModal = false;
+    private bool showNotaModal = false;
+    private bool showDependenciaModal = false;
+    private string newChecklistItem = "";
+    private string newNota = "";
+    private int? selectedDependencia;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!AppState.IsAuthenticated)
+            return;
+
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        try
+        {
+            // Load complete task data
+            var completeResult = await ApiService.GetTareaCompletaAsync(TareaId);
+            if (completeResult?.Success == true && completeResult.Data != null)
+            {
+                var complete = completeResult.Data;
+                tarea = complete.Tarea;
+                checklistItems = complete.ChecklistItems ?? new();
+                notas = complete.Notas ?? new();
+                dependencias = complete.Dependencias ?? new();
+                esBloqueada = complete.EsBloqueada;
+                dependenciasInfo = complete.DependenciasInfo ?? new();
+            }
+
+            // Load dependents (tasks that depend on this one)
+            var dependientesResult = await ApiService.GetDependientesAsync(TareaId);
+            if (dependientesResult?.Success == true && dependientesResult.Data != null)
+            {
+                dependientes = dependientesResult.Data;
+            }
+
+            // Load available tasks for dependency selection
+            var tareasResult = await ApiService.GetTareasUsuarioAsync(AppState.UsuarioId!.Value);
+            if (tareasResult?.Success == true && tareasResult.Data != null)
+            {
+                availableTareas = tareasResult.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading task detail: {ex}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task CambiarEstado(string nuevoEstado)
+    {
+        var result = await ApiService.CambiarEstadoTareaAsync(TareaId, nuevoEstado);
+        if (result?.Success == true)
+        {
+            await LoadData();
+        }
+    }
+
+    private void ShowEditModal()
+    {
+        Navigation.NavigateTo($"/tareas?edit={TareaId}");
+    }
+
+    // Checklist Methods
+    private void ShowNewChecklistItemModal()
+    {
+        newChecklistItem = "";
+        showChecklistModal = true;
+    }
+
+    private async Task AddChecklistItem()
+    {
+        if (string.IsNullOrWhiteSpace(newChecklistItem))
+            return;
+
+        var dto = new ChecklistItemCreateDto(TareaId, newChecklistItem, null);
+        var result = await ApiService.CreateChecklistItemAsync(dto);
+        if (result?.Success == true)
+        {
+            CloseModals();
+            await LoadData();
+        }
+    }
+
+    private async Task ToggleChecklistItem(int itemId)
+    {
+        // Show loading state for this item
+        loadingItems.Add(itemId);
+        StateHasChanged();
+        
+        try
+        {
+            // Store previous state
+            var previousEstado = tarea?.Estado;
+            var previousDependientes = dependientes.ToList();
+            
+            var result = await ApiService.ToggleChecklistItemAsync(itemId);
+            if (result?.Success == true)
+            {
+                await LoadData();
+                
+                // Check if task was auto-completed
+                if (previousEstado != "completada" && tarea?.Estado == "completada")
+                {
+                    // Find newly unblocked tasks
+                    unblockedTasks = new List<string>();
+                    foreach (var dep in previousDependientes)
+                    {
+                        if (dep.TareaDependienteEstado == "bloqueada" && !string.IsNullOrEmpty(dep.TareaDependienteTitulo))
+                        {
+                            unblockedTasks.Add(dep.TareaDependienteTitulo);
+                        }
+                    }
+                    showCelebration = true;
+                    StateHasChanged();
+                    
+                    // Hide celebration after 5 seconds
+                    _ = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            await Task.Delay(5000);
+                            await InvokeAsync(() =>
+                            {
+                                showCelebration = false;
+                                StateHasChanged();
+                            });
+                        }
+                        catch
+                        {
+                            // Ignore cancellation exceptions
+                        }
+                    });
+                }
+            }
+        }
+        finally
+        {
+            loadingItems.Remove(itemId);
+            StateHasChanged();
+        }
+    }
+
+    private async Task DeleteChecklistItem(int itemId)
+    {
+        var result = await ApiService.DeleteChecklistItemAsync(itemId);
+        if (result?.Success == true)
+        {
+            await LoadData();
+        }
+    }
+
+    // Notas Methods
+    private void ShowNewNotaModal()
+    {
+        newNota = "";
+        showNotaModal = true;
+    }
+
+    private async Task AddNota()
+    {
+        if (string.IsNullOrWhiteSpace(newNota))
+            return;
+
+        var dto = new NotasTareaCreateDto(TareaId, newNota);
+        var result = await ApiService.CreateNotaAsync(dto);
+        if (result?.Success == true)
+        {
+            CloseModals();
+            await LoadData();
+        }
+    }
+
+    private async Task DeleteNota(int notaId)
+    {
+        var result = await ApiService.DeleteNotaAsync(notaId);
+        if (result?.Success == true)
+        {
+            await LoadData();
+        }
+    }
+
+    // Dependencias Methods
+    private void ShowAddDependenciaModal()
+    {
+        selectedDependencia = null;
+        showDependenciaModal = true;
+    }
+
+    private async Task AddDependencia()
+    {
+        if (!selectedDependencia.HasValue)
+            return;
+
+        // Prevent adding dependencies to completed tasks
+        if (tarea?.Estado == "completada")
+        {
+            CloseModals();
+            return;
+        }
+
+        var dto = new TareaDependenciaCreateDto(TareaId, selectedDependencia.Value);
+        var result = await ApiService.CreateDependenciaAsync(dto);
+        if (result?.Success == true)
+        {
+            CloseModals();
+            await LoadData();
+        }
+    }
+
+    private async Task DeleteDependencia(int depId)
+    {
+        var result = await ApiService.DeleteDependenciaAsync(depId);
+        if (result?.Success == true)
+        {
+            await LoadData();
+        }
+    }
+
+    private void CloseModals()
+    {
+        showChecklistModal = false;
+        showNotaModal = false;
+        showDependenciaModal = false;
+    }
+
+    private string GetEstadoBadgeClass(string? estado) => estado switch
+    {
+        "pendiente" => "bg-warning text-dark",
+        "en_progreso" => "bg-info",
+        "completada" => "bg-success",
+        "cancelada" => "bg-secondary",
+        "bloqueada" => "bg-danger",
+        _ => "bg-secondary"
+    };
+
+    private string GetPrioridadBadgeClass(string? prioridad) => prioridad switch
+    {
+        "alta" => "bg-danger",
+        "media" => "bg-warning text-dark",
+        "baja" => "bg-info",
+        _ => "bg-secondary"
+    };
+}

@@ -1,0 +1,256 @@
+@inject AppStateService AppState
+@inject NavigationManager Navigation
+
+<div class="sidebar-content">
+    <!-- Desktop Header - hidden on mobile -->
+    <div class="sidebar-header desktop-only">
+        <span class="logo-icon">📋</span>
+        <span class="logo-text">Task Manager</span>
+    </div>
+    
+    <nav class="sidebar-nav">
+        @if (AppState.IsAuthenticated)
+        {
+            <!-- Main Navigation Items -->
+            <div class="nav-items-container">
+                <NavLink class="nav-item" href="dashboard" Match="NavLinkMatch.All">
+                    <span class="nav-icon">📊</span>
+                    <span class="nav-text">Dashboard</span>
+                </NavLink>
+                <NavLink class="nav-item" href="tareas">
+                    <span class="nav-icon">✅</span>
+                    <span class="nav-text">Tareas</span>
+                </NavLink>
+                <NavLink class="nav-item" href="calendario">
+                    <span class="nav-icon">📅</span>
+                    <span class="nav-text">Calendario</span>
+                </NavLink>
+                <NavLink class="nav-item desktop-only" href="categorias">
+                    <span class="nav-icon">🏷️</span>
+                    <span class="nav-text">Categorías</span>
+                </NavLink>
+                <NavLink class="nav-item" href="perfil">
+                    <span class="nav-icon">👤</span>
+                    <span class="nav-text">Perfil</span>
+                </NavLink>
+                <!-- Mobile logout button -->
+                <button class="nav-item logout-btn mobile-only" @onclick="Logout">
+                    <span class="nav-icon">🚪</span>
+                    <span class="nav-text">Salir</span>
+                </button>
+            </div>
+            
+            <!-- Desktop only: divider and logout section -->
+            <div class="desktop-only">
+                <div class="nav-divider"></div>
+                
+                <button class="nav-item logout-btn" @onclick="Logout">
+                    <span class="nav-icon">🚪</span>
+                    <span class="nav-text">Cerrar Sesión</span>
+                </button>
+                
+                <div class="user-info">
+                    <span class="user-name">@AppState.UsuarioNombre</span>
+                    <span class="user-email">@AppState.UsuarioEmail</span>
+                </div>
+            </div>
+        }
+    </nav>
+</div>
+
+<style>
+    .sidebar-content {
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        padding: 20px 0;
+    }
+    
+    .sidebar-header {
+        display: flex;
+        align-items: center;
+        padding: 0 20px 30px 20px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        margin-bottom: 20px;
+    }
+    
+    .logo-icon {
+        font-size: 2rem;
+        margin-right: 10px;
+    }
+    
+    .logo-text {
+        font-size: 1.3rem;
+        font-weight: 700;
+        color: white;
+    }
+    
+    .sidebar-nav {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        padding: 0 12px;
+    }
+    
+    .nav-items-container {
+        display: flex;
+        flex-direction: column;
+    }
+    
+    .nav-item {
+        display: flex;
+        align-items: center;
+        padding: 12px 16px;
+        color: rgba(255, 255, 255, 0.7);
+        text-decoration: none;
+        border-radius: 10px;
+        margin-bottom: 4px;
+        transition: all 0.2s;
+        cursor: pointer;
+        background: none;
+        border: none;
+        width: 100%;
+        text-align: left;
+        font-size: 1rem;
+    }
+    
+    .nav-item:hover {
+        background: rgba(255, 255, 255, 0.1);
+        color: white;
+    }
+    
+    .nav-item.active {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+    }
+    
+    .nav-icon {
+        font-size: 1.2rem;
+        margin-right: 12px;
+        width: 24px;
+        text-align: center;
+    }
+    
+    .nav-text {
+        font-weight: 500;
+    }
+    
+    .nav-divider {
+        height: 1px;
+        background: rgba(255, 255, 255, 0.1);
+        margin: 16px 0;
+    }
+    
+    .logout-btn {
+        color: #ff6b6b !important;
+    }
+    
+    .logout-btn:hover {
+        background: rgba(255, 107, 107, 0.2) !important;
+    }
+    
+    .user-info {
+        margin-top: auto;
+        padding: 20px 16px;
+        border-top: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    
+    .user-name {
+        display: block;
+        color: white;
+        font-weight: 600;
+        font-size: 0.95rem;
+    }
+    
+    .user-email {
+        display: block;
+        color: rgba(255, 255, 255, 0.5);
+        font-size: 0.8rem;
+        margin-top: 2px;
+    }
+    
+    /* Hide mobile-only elements on desktop */
+    .mobile-only {
+        display: none !important;
+    }
+    
+    /* Mobile responsive styles */
+    @@media (max-width: 768px) {
+        .desktop-only {
+            display: none !important;
+        }
+        
+        .mobile-only {
+            display: flex !important;
+        }
+        
+        .sidebar-content {
+            padding: 0;
+            height: auto;
+        }
+        
+        .sidebar-nav {
+            padding: 0;
+        }
+        
+        .nav-items-container {
+            display: flex;
+            flex-direction: row;
+            justify-content: space-around;
+            align-items: center;
+            padding: 8px 4px;
+            gap: 2px;
+        }
+        
+        .nav-item {
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 6px 2px;
+            margin: 0;
+            border-radius: 10px;
+            min-width: 50px;
+            flex: 1;
+            max-width: 70px;
+        }
+        
+        .nav-icon {
+            margin-right: 0;
+            margin-bottom: 2px;
+            font-size: 1.3rem;
+            width: auto;
+        }
+        
+        .nav-text {
+            font-size: 0.6rem;
+            text-align: center;
+            font-weight: 500;
+            line-height: 1.1;
+        }
+        
+        .nav-item.active {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        
+        .nav-item:hover {
+            background: rgba(255, 255, 255, 0.15);
+        }
+        
+        .logout-btn.mobile-only {
+            color: #ff6b6b !important;
+        }
+    }
+</style>
+
+@code {
+    protected override void OnInitialized()
+    {
+        AppState.OnChange += StateHasChanged;
+    }
+
+    private async Task Logout()
+    {
+        await AppState.ClearUsuarioAsync();
+        Navigation.NavigateTo("/");
+    }
+}

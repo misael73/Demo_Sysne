@@ -1,0 +1,242 @@
+@page "/register"
+@layout AuthLayout
+@inject ApiService ApiService
+@inject AppStateService AppState
+@inject NavigationManager Navigation
+
+<PageTitle>Registrarse - Gestión de Tareas</PageTitle>
+
+<div class="auth-container">
+    <div class="auth-card">
+        <div class="auth-header">
+            <div class="logo-icon">✨</div>
+            <h1>Crear Cuenta</h1>
+            <p>Únete y organiza tus tareas</p>
+        </div>
+        
+        <div class="auth-form">
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <div class="alert alert-danger">@errorMessage</div>
+            }
+            
+            @if (!string.IsNullOrEmpty(successMessage))
+            {
+                <div class="alert alert-success">@successMessage</div>
+            }
+            
+            <EditForm Model="registerModel" OnValidSubmit="HandleRegister">
+                <div class="form-group">
+                    <label>Nombre Completo</label>
+                    <InputText class="form-control" @bind-Value="registerModel.Nombre" placeholder="Tu nombre" />
+                </div>
+                
+                <div class="form-group">
+                    <label>Correo Electrónico</label>
+                    <InputText class="form-control" @bind-Value="registerModel.Email" placeholder="correo@ejemplo.com" />
+                </div>
+                
+                <div class="form-group">
+                    <label>Contraseña</label>
+                    <InputText type="password" class="form-control" @bind-Value="registerModel.Password" placeholder="Mínimo 8 caracteres" />
+                </div>
+                
+                <div class="form-group">
+                    <label>Confirmar Contraseña</label>
+                    <InputText type="password" class="form-control" @bind-Value="registerModel.ConfirmPassword" placeholder="Repite la contraseña" />
+                </div>
+                
+                <button type="submit" class="btn-submit" disabled="@isLoading">
+                    @if (isLoading)
+                    {
+                        <span class="spinner-border spinner-border-sm me-2"></span>
+                    }
+                    Crear Cuenta
+                </button>
+            </EditForm>
+            
+            <div class="auth-switch">
+                <p>¿Ya tienes cuenta? <a href="/login" class="auth-link">Inicia sesión aquí</a></p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .auth-container {
+        width: 100%;
+        max-width: 420px;
+    }
+    
+    .auth-card {
+        background: white;
+        border-radius: 20px;
+        padding: 40px;
+        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+    }
+    
+    .auth-header {
+        text-align: center;
+        margin-bottom: 30px;
+    }
+    
+    .logo-icon {
+        font-size: 4rem;
+        margin-bottom: 10px;
+    }
+    
+    .auth-header h1 {
+        color: #333;
+        font-size: 1.8rem;
+        margin-bottom: 5px;
+    }
+    
+    .auth-header p {
+        color: #666;
+        font-size: 0.9rem;
+    }
+    
+    .auth-form .form-group {
+        margin-bottom: 20px;
+    }
+    
+    .auth-form label {
+        display: block;
+        margin-bottom: 6px;
+        font-weight: 500;
+        color: #555;
+        font-size: 0.9rem;
+    }
+    
+    .auth-form .form-control {
+        width: 100%;
+        padding: 12px 16px;
+        border: 2px solid #e1e1e1;
+        border-radius: 10px;
+        font-size: 1rem;
+        transition: border-color 0.3s, box-shadow 0.3s;
+    }
+    
+    .auth-form .form-control:focus {
+        outline: none;
+        border-color: #11998e;
+        box-shadow: 0 0 0 3px rgba(17, 153, 142, 0.2);
+    }
+    
+    .btn-submit {
+        width: 100%;
+        padding: 14px;
+        border: none;
+        border-radius: 10px;
+        font-size: 1rem;
+        font-weight: 600;
+        color: white;
+        background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+        cursor: pointer;
+        transition: transform 0.2s, box-shadow 0.2s;
+    }
+    
+    .btn-submit:hover:not(:disabled) {
+        transform: translateY(-2px);
+        box-shadow: 0 5px 20px rgba(56, 239, 125, 0.4);
+    }
+    
+    .btn-submit:disabled {
+        opacity: 0.7;
+        cursor: not-allowed;
+    }
+    
+    .auth-switch {
+        text-align: center;
+        margin-top: 20px;
+        color: #666;
+    }
+    
+    .auth-link {
+        color: #11998e;
+        font-weight: 600;
+        text-decoration: none;
+    }
+    
+    .auth-link:hover {
+        text-decoration: underline;
+    }
+    
+    .alert {
+        padding: 12px 16px;
+        border-radius: 8px;
+        margin-bottom: 20px;
+        font-size: 0.9rem;
+    }
+    
+    .alert-danger {
+        background-color: #fee2e2;
+        color: #dc2626;
+        border: 1px solid #fecaca;
+    }
+    
+    .alert-success {
+        background-color: #d1fae5;
+        color: #059669;
+        border: 1px solid #a7f3d0;
+    }
+</style>
+
+@code {
+    private RegisterModel registerModel = new();
+    private bool isLoading = false;
+    private string? errorMessage;
+    private string? successMessage;
+
+    private class RegisterModel
+    {
+        public string Nombre { get; set; } = "";
+        public string Email { get; set; } = "";
+        public string Password { get; set; } = "";
+        public string ConfirmPassword { get; set; } = "";
+    }
+
+    private async Task HandleRegister()
+    {
+        isLoading = true;
+        errorMessage = null;
+        successMessage = null;
+        
+        try
+        {
+            if (registerModel.Password != registerModel.ConfirmPassword)
+            {
+                errorMessage = "Las contraseñas no coinciden";
+                return;
+            }
+            
+            if (registerModel.Password.Length < 8)
+            {
+                errorMessage = "La contraseña debe tener al menos 8 caracteres";
+                return;
+            }
+            
+            var dto = new UsuarioCreateDto(registerModel.Nombre, registerModel.Email, registerModel.Password);
+            var result = await ApiService.RegisterAsync(dto);
+            
+            if (result?.Success == true)
+            {
+                successMessage = "¡Cuenta creada exitosamente! Redirigiendo...";
+                await Task.Delay(1500);
+                Navigation.NavigateTo("/login");
+            }
+            else
+            {
+                errorMessage = result?.Message ?? "Error al registrar";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Error de conexión: " + ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

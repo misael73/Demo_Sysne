@@ -1,0 +1,403 @@
+@page "/perfil"
+@inject ApiService ApiService
+@inject AppStateService AppState
+@inject NavigationManager Navigation
+
+<PageTitle>Mi Perfil - Gestión de Tareas</PageTitle>
+
+@if (!AppState.IsAuthenticated)
+{
+    Navigation.NavigateTo("/login");
+    return;
+}
+else
+{
+    <div class="container py-4">
+        <h2 class="mb-4">👤 Mi Perfil</h2>
+
+        @if (!string.IsNullOrEmpty(successMessage))
+        {
+            <div class="alert alert-success alert-dismissible fade show">
+                @successMessage
+                <button type="button" class="btn-close" @onclick="() => successMessage = null"></button>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="alert alert-danger alert-dismissible fade show">
+                @errorMessage
+                <button type="button" class="btn-close" @onclick="() => errorMessage = null"></button>
+            </div>
+        }
+
+        <div class="row">
+            <!-- Profile Info Card -->
+            <div class="col-md-6 mb-4">
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0">Información Personal</h5>
+                    </div>
+                    <div class="card-body">
+                        @if (isLoading)
+                        {
+                            <div class="text-center py-3">
+                                <div class="spinner-border text-primary" role="status">
+                                    <span class="visually-hidden">Cargando...</span>
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <EditForm Model="profileModel" OnValidSubmit="UpdateProfile">
+                                <div class="mb-3">
+                                    <label class="form-label">Nombre</label>
+                                    <InputText class="form-control" @bind-Value="profileModel.Nombre" />
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">Correo Electrónico</label>
+                                    <InputText class="form-control" @bind-Value="profileModel.Email" type="email" />
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">Fecha de Registro</label>
+                                    <input class="form-control" value="@usuario?.FechaRegistro?.ToString("dd/MM/yyyy")" disabled />
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">Estado</label>
+                                    <div>
+                                        @if (usuario?.Activo == true)
+                                        {
+                                            <span class="badge bg-success">Activo</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-danger">Inactivo</span>
+                                        }
+                                    </div>
+                                </div>
+                                <button type="submit" class="btn btn-primary" disabled="@isSaving">
+                                    @if (isSaving)
+                                    {
+                                        <span class="spinner-border spinner-border-sm me-2"></span>
+                                    }
+                                    Guardar Cambios
+                                </button>
+                            </EditForm>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- Change Password Card -->
+            <div class="col-md-6 mb-4">
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0">Cambiar Contraseña</h5>
+                    </div>
+                    <div class="card-body">
+                        <EditForm Model="passwordModel" OnValidSubmit="ChangePassword">
+                            <div class="mb-3">
+                                <label class="form-label">Contraseña Actual</label>
+                                <InputText class="form-control" @bind-Value="passwordModel.CurrentPassword" type="password" />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Nueva Contraseña</label>
+                                <InputText class="form-control" @bind-Value="passwordModel.NewPassword" type="password" />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Confirmar Nueva Contraseña</label>
+                                <InputText class="form-control" @bind-Value="passwordModel.ConfirmPassword" type="password" />
+                            </div>
+                            <button type="submit" class="btn btn-warning" disabled="@isChangingPassword">
+                                @if (isChangingPassword)
+                                {
+                                    <span class="spinner-border spinner-border-sm me-2"></span>
+                                }
+                                Cambiar Contraseña
+                            </button>
+                        </EditForm>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Statistics Card -->
+        <div class="row">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0">📊 Estadísticas</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row text-center">
+                            <div class="col-md-3 mb-3">
+                                <div class="card bg-primary text-white">
+                                    <div class="card-body">
+                                        <h3>@stats.TotalTareas</h3>
+                                        <p class="mb-0">Total Tareas</p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-3 mb-3">
+                                <div class="card bg-success text-white">
+                                    <div class="card-body">
+                                        <h3>@stats.Completadas</h3>
+                                        <p class="mb-0">Completadas</p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-3 mb-3">
+                                <div class="card bg-warning text-dark">
+                                    <div class="card-body">
+                                        <h3>@stats.Pendientes</h3>
+                                        <p class="mb-0">Pendientes</p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-3 mb-3">
+                                <div class="card bg-info text-white">
+                                    <div class="card-body">
+                                        <h3>@stats.Categorias</h3>
+                                        <p class="mb-0">Categorías</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        @if (stats.TotalTareas > 0)
+                        {
+                            <div class="mt-3">
+                                <label class="form-label">Progreso General</label>
+                                <div class="progress" style="height: 25px;">
+                                    <div class="progress-bar bg-success" role="progressbar" 
+                                         style="width: @stats.PorcentajeCompletadas%"
+                                         aria-valuenow="@stats.PorcentajeCompletadas" 
+                                         aria-valuemin="0" 
+                                         aria-valuemax="100">
+                                        @stats.PorcentajeCompletadas% Completado
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Danger Zone -->
+        <div class="row mt-4">
+            <div class="col-12">
+                <div class="card border-danger">
+                    <div class="card-header bg-danger text-white">
+                        <h5 class="mb-0">⚠️ Zona de Peligro</h5>
+                    </div>
+                    <div class="card-body">
+                        <p class="text-muted">Desactivar tu cuenta impedirá que puedas iniciar sesión hasta que un administrador la reactive.</p>
+                        <button class="btn btn-outline-danger" @onclick="DeactivateAccount">
+                            Desactivar Mi Cuenta
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private UsuarioDto? usuario;
+    private ProfileModel profileModel = new();
+    private PasswordModel passwordModel = new();
+    private StatsModel stats = new();
+    
+    private bool isLoading = true;
+    private bool isSaving = false;
+    private bool isChangingPassword = false;
+    private string? successMessage;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!AppState.IsAuthenticated)
+            return;
+
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        try
+        {
+            // Load user info
+            var userResult = await ApiService.GetUsuarioAsync(AppState.UsuarioId!.Value);
+            if (userResult?.Success == true && userResult.Data != null)
+            {
+                usuario = userResult.Data;
+                profileModel = new ProfileModel
+                {
+                    Nombre = usuario.Nombre,
+                    Email = usuario.Email
+                };
+            }
+
+            // Load stats
+            var tareasResult = await ApiService.GetTareasUsuarioAsync(AppState.UsuarioId!.Value);
+            var categoriasResult = await ApiService.GetCategoriasUsuarioAsync(AppState.UsuarioId!.Value);
+
+            if (tareasResult?.Success == true && tareasResult.Data != null)
+            {
+                stats.TotalTareas = tareasResult.Data.Count;
+                stats.Completadas = tareasResult.Data.Count(t => t.Estado == "completada");
+                stats.Pendientes = tareasResult.Data.Count(t => t.Estado == "pendiente" || t.Estado == "en_progreso");
+                stats.PorcentajeCompletadas = stats.TotalTareas > 0 
+                    ? Math.Round((decimal)stats.Completadas / stats.TotalTareas * 100, 1) 
+                    : 0;
+            }
+
+            if (categoriasResult?.Success == true && categoriasResult.Data != null)
+            {
+                stats.Categorias = categoriasResult.Data.Count;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading profile: {ex}");
+            errorMessage = "Error al cargar los datos del perfil";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task UpdateProfile()
+    {
+        isSaving = true;
+        errorMessage = null;
+        successMessage = null;
+
+        try
+        {
+            var dto = new UsuarioUpdateDto(profileModel.Nombre, profileModel.Email, null);
+            var result = await ApiService.UpdateUsuarioAsync(AppState.UsuarioId!.Value, dto);
+
+            if (result?.Success == true)
+            {
+                successMessage = "Perfil actualizado correctamente";
+                await AppState.SetUsuarioAsync(AppState.UsuarioId!.Value, profileModel.Nombre, profileModel.Email);
+                await LoadData();
+            }
+            else
+            {
+                errorMessage = result?.Message ?? "Error al actualizar el perfil";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Error: " + ex.Message;
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private async Task ChangePassword()
+    {
+        if (passwordModel.NewPassword != passwordModel.ConfirmPassword)
+        {
+            errorMessage = "Las contraseñas no coinciden";
+            return;
+        }
+
+        // Password strength validation
+        if (passwordModel.NewPassword.Length < 8)
+        {
+            errorMessage = "La nueva contraseña debe tener al menos 8 caracteres";
+            return;
+        }
+
+        if (!passwordModel.NewPassword.Any(char.IsUpper) || 
+            !passwordModel.NewPassword.Any(char.IsLower) || 
+            !passwordModel.NewPassword.Any(char.IsDigit))
+        {
+            errorMessage = "La contraseña debe contener al menos una mayúscula, una minúscula y un número";
+            return;
+        }
+
+        isChangingPassword = true;
+        errorMessage = null;
+        successMessage = null;
+
+        try
+        {
+            var result = await ApiService.ChangePasswordAsync(
+                AppState.UsuarioId!.Value, 
+                passwordModel.CurrentPassword, 
+                passwordModel.NewPassword);
+
+            if (result?.Success == true)
+            {
+                successMessage = "Contraseña cambiada correctamente";
+                passwordModel = new PasswordModel();
+            }
+            else
+            {
+                errorMessage = result?.Message ?? "Error al cambiar la contraseña";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Error: " + ex.Message;
+        }
+        finally
+        {
+            isChangingPassword = false;
+        }
+    }
+
+    private async Task DeactivateAccount()
+    {
+        try
+        {
+            var dto = new UsuarioUpdateDto(null, null, false);
+            var result = await ApiService.UpdateUsuarioAsync(AppState.UsuarioId!.Value, dto);
+
+            if (result?.Success == true)
+            {
+                await AppState.ClearUsuarioAsync();
+                Navigation.NavigateTo("/");
+            }
+            else
+            {
+                errorMessage = result?.Message ?? "Error al desactivar la cuenta";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Error: " + ex.Message;
+        }
+    }
+
+    private class ProfileModel
+    {
+        public string Nombre { get; set; } = "";
+        public string Email { get; set; } = "";
+    }
+
+    private class PasswordModel
+    {
+        public string CurrentPassword { get; set; } = "";
+        public string NewPassword { get; set; } = "";
+        public string ConfirmPassword { get; set; } = "";
+    }
+
+    private class StatsModel
+    {
+        public int TotalTareas { get; set; }
+        public int Completadas { get; set; }
+        public int Pendientes { get; set; }
+        public int Categorias { get; set; }
+        public decimal PorcentajeCompletadas { get; set; }
+    }
+}

@@ -1,0 +1,577 @@
+@page "/dashboard"
+@inject ApiService ApiService
+@inject AppStateService AppState
+@inject NavigationManager Navigation
+
+<PageTitle>Dashboard - Gestión de Tareas</PageTitle>
+
+@if (AppState.IsAuthenticated)
+{
+    <div class="dashboard-container">
+        <div class="dashboard-header">
+            <div>
+                <h1>¡Hola, @AppState.UsuarioNombre! 👋</h1>
+                <p class="subtitle">Aquí tienes un resumen de tus tareas</p>
+            </div>
+            <a href="/tareas/nueva" class="btn-new-task">
+                <span>+</span> Nueva Tarea
+            </a>
+        </div>
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="alert alert-danger">@errorMessage</div>
+        }
+
+        <div class="stats-grid">
+            <div class="stat-card stat-total">
+                <div class="stat-icon">📋</div>
+                <div class="stat-info">
+                    <span class="stat-number">@tareas.Count</span>
+                    <span class="stat-label">Total Tareas</span>
+                </div>
+            </div>
+            <div class="stat-card stat-pending">
+                <div class="stat-icon">⏳</div>
+                <div class="stat-info">
+                    <span class="stat-number">@tareas.Count(t => t.Estado == "pendiente")</span>
+                    <span class="stat-label">Pendientes</span>
+                </div>
+            </div>
+            <div class="stat-card stat-progress">
+                <div class="stat-icon">🔄</div>
+                <div class="stat-info">
+                    <span class="stat-number">@tareas.Count(t => t.Estado == "en_progreso")</span>
+                    <span class="stat-label">En Progreso</span>
+                </div>
+            </div>
+            <div class="stat-card stat-done">
+                <div class="stat-icon">✅</div>
+                <div class="stat-info">
+                    <span class="stat-number">@tareas.Count(t => t.Estado == "completada")</span>
+                    <span class="stat-label">Completadas</span>
+                </div>
+            </div>
+            <div class="stat-card stat-blocked">
+                <div class="stat-icon">🔒</div>
+                <div class="stat-info">
+                    <span class="stat-number">@tareas.Count(t => t.Estado == "bloqueada")</span>
+                    <span class="stat-label">Bloqueadas</span>
+                </div>
+            </div>
+        </div>
+
+        @if (tareas.Any())
+        {
+            <div class="progress-section">
+                <h3>Progreso General</h3>
+                <div class="progress-bar-container">
+                    <div class="progress-bar-fill" style="width: @GetCompletionPercentage()%"></div>
+                </div>
+                <span class="progress-text">@GetCompletionPercentage()% completado</span>
+            </div>
+        }
+
+        <div class="content-grid">
+            <div class="content-card tasks-card">
+                <div class="card-header">
+                    <h3>📋 Tareas Recientes</h3>
+                    <a href="/tareas" class="view-all">Ver todas →</a>
+                </div>
+                <div class="card-content">
+                    @if (isLoading)
+                    {
+                        <div class="loading">
+                            <div class="spinner"></div>
+                            <span>Cargando...</span>
+                        </div>
+                    }
+                    else if (tareas.Count == 0)
+                    {
+                        <div class="empty-state">
+                            <span class="empty-icon">📭</span>
+                            <p>No tienes tareas aún</p>
+                            <a href="/tareas/nueva" class="btn-create">Crear primera tarea</a>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="task-list">
+                            @foreach (var tarea in tareas.Take(5))
+                            {
+                                <div class="task-item" @onclick="@(() => NavigateToTask(tarea.Id))">
+                                    <div class="task-type">
+                                        @switch (tarea.TipoTarea)
+                                        {
+                                            case "normal": <span>📌</span> break;
+                                            case "programada": <span>📅</span> break;
+                                            case "checklist": <span>☑️</span> break;
+                                        }
+                                    </div>
+                                    <div class="task-info">
+                                        <span class="task-title">@tarea.Titulo</span>
+                                        <div class="task-meta">
+                                            @if (!string.IsNullOrEmpty(tarea.CategoriaNombre))
+                                            {
+                                                <span class="category-badge" style="background-color: @(tarea.CategoriaColor ?? "#6c757d")">
+                                                    @tarea.CategoriaNombre
+                                                </span>
+                                            }
+                                            <span class="priority-badge priority-@tarea.Prioridad">@tarea.Prioridad</span>
+                                        </div>
+                                    </div>
+                                    <span class="status-badge status-@tarea.Estado?.Replace("_", "-")">
+                                        @GetEstadoLabel(tarea.Estado)
+                                    </span>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="content-card categories-card">
+                <div class="card-header">
+                    <h3>🏷️ Categorías</h3>
+                    <a href="/categorias" class="view-all">Ver todas →</a>
+                </div>
+                <div class="card-content">
+                    @if (categorias.Count == 0)
+                    {
+                        <div class="empty-state">
+                            <span class="empty-icon">🗂️</span>
+                            <p>Sin categorías</p>
+                            <a href="/categorias" class="btn-create">Crear categoría</a>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="category-list">
+                            @foreach (var cat in categorias.Take(5))
+                            {
+                                <div class="category-item">
+                                    <div class="category-color" style="background-color: @(cat.Color ?? "#6c757d")"></div>
+                                    <span class="category-name">@cat.Nombre</span>
+                                    <span class="category-count">@cat.TareasCount</span>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<style>
+    .dashboard-container {
+        animation: fadeIn 0.3s ease;
+    }
+    
+    @@keyframes fadeIn {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+    
+    .dashboard-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 32px;
+    }
+    
+    .dashboard-header h1 {
+        font-size: 1.8rem;
+        font-weight: 700;
+        color: #1a1a2e;
+        margin: 0;
+    }
+    
+    .dashboard-header .subtitle {
+        color: #666;
+        margin: 4px 0 0 0;
+    }
+    
+    .btn-new-task {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 12px 24px;
+        border-radius: 12px;
+        text-decoration: none;
+        font-weight: 600;
+        transition: transform 0.2s, box-shadow 0.2s;
+    }
+    
+    .btn-new-task:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4);
+        color: white;
+    }
+    
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 16px;
+        margin-bottom: 32px;
+    }
+    
+    .stat-card {
+        background: white;
+        border-radius: 16px;
+        padding: 20px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+        transition: transform 0.2s, box-shadow 0.2s;
+    }
+    
+    .stat-card:hover {
+        transform: translateY(-4px);
+        box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
+    }
+    
+    .stat-icon {
+        font-size: 2rem;
+    }
+    
+    .stat-info {
+        display: flex;
+        flex-direction: column;
+    }
+    
+    .stat-number {
+        font-size: 1.8rem;
+        font-weight: 700;
+        color: #1a1a2e;
+    }
+    
+    .stat-label {
+        font-size: 0.85rem;
+        color: #666;
+    }
+    
+    .progress-section {
+        background: white;
+        border-radius: 16px;
+        padding: 24px;
+        margin-bottom: 32px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    }
+    
+    .progress-section h3 {
+        margin: 0 0 16px 0;
+        font-size: 1rem;
+        color: #1a1a2e;
+    }
+    
+    .progress-bar-container {
+        height: 12px;
+        background: #e0e0e0;
+        border-radius: 6px;
+        overflow: hidden;
+    }
+    
+    .progress-bar-fill {
+        height: 100%;
+        background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+        border-radius: 6px;
+        transition: width 0.5s ease;
+    }
+    
+    .progress-text {
+        display: block;
+        text-align: right;
+        margin-top: 8px;
+        font-size: 0.9rem;
+        color: #666;
+    }
+    
+    .content-grid {
+        display: grid;
+        grid-template-columns: 2fr 1fr;
+        gap: 24px;
+    }
+    
+    .content-card {
+        background: white;
+        border-radius: 16px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+        overflow: hidden;
+    }
+    
+    .card-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 20px 24px;
+        border-bottom: 1px solid #f0f0f0;
+    }
+    
+    .card-header h3 {
+        margin: 0;
+        font-size: 1.1rem;
+        color: #1a1a2e;
+    }
+    
+    .view-all {
+        color: #667eea;
+        text-decoration: none;
+        font-size: 0.9rem;
+        font-weight: 500;
+    }
+    
+    .card-content {
+        padding: 20px 24px;
+    }
+    
+    .loading {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 40px;
+        color: #666;
+    }
+    
+    .spinner {
+        width: 40px;
+        height: 40px;
+        border: 3px solid #e0e0e0;
+        border-top-color: #667eea;
+        border-radius: 50%;
+        animation: spin 1s linear infinite;
+        margin-bottom: 12px;
+    }
+    
+    @@keyframes spin {
+        to { transform: rotate(360deg); }
+    }
+    
+    .empty-state {
+        text-align: center;
+        padding: 40px 20px;
+    }
+    
+    .empty-icon {
+        font-size: 3rem;
+        display: block;
+        margin-bottom: 12px;
+    }
+    
+    .empty-state p {
+        color: #666;
+        margin: 0 0 16px 0;
+    }
+    
+    .btn-create {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 10px 20px;
+        border-radius: 8px;
+        text-decoration: none;
+        font-size: 0.9rem;
+    }
+    
+    .task-list {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+    
+    .task-item {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 16px;
+        background: #f8f9fa;
+        border-radius: 12px;
+        cursor: pointer;
+        transition: background 0.2s;
+    }
+    
+    .task-item:hover {
+        background: #eef0f5;
+    }
+    
+    .task-type {
+        font-size: 1.5rem;
+    }
+    
+    .task-info {
+        flex: 1;
+    }
+    
+    .task-title {
+        display: block;
+        font-weight: 600;
+        color: #1a1a2e;
+        margin-bottom: 4px;
+    }
+    
+    .task-meta {
+        display: flex;
+        gap: 8px;
+    }
+    
+    .category-badge {
+        padding: 2px 8px;
+        border-radius: 4px;
+        font-size: 0.75rem;
+        color: white;
+    }
+    
+    .priority-badge {
+        padding: 2px 8px;
+        border-radius: 4px;
+        font-size: 0.75rem;
+        font-weight: 600;
+    }
+    
+    .priority-alta { background: #fee2e2; color: #dc2626; }
+    .priority-media { background: #fef3c7; color: #d97706; }
+    .priority-baja { background: #dbeafe; color: #2563eb; }
+    
+    .status-badge {
+        padding: 6px 12px;
+        border-radius: 20px;
+        font-size: 0.75rem;
+        font-weight: 600;
+    }
+    
+    .status-pendiente { background: #fef3c7; color: #d97706; }
+    .status-en-progreso { background: #dbeafe; color: #2563eb; }
+    .status-completada { background: #d1fae5; color: #059669; }
+    .status-bloqueada { background: #fee2e2; color: #dc2626; }
+    .status-cancelada { background: #e5e7eb; color: #6b7280; }
+    
+    .category-list {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+    
+    .category-item {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px;
+        background: #f8f9fa;
+        border-radius: 8px;
+    }
+    
+    .category-color {
+        width: 16px;
+        height: 16px;
+        border-radius: 4px;
+    }
+    
+    .category-name {
+        flex: 1;
+        font-weight: 500;
+        color: #1a1a2e;
+    }
+    
+    .category-count {
+        background: #e5e7eb;
+        color: #6b7280;
+        padding: 4px 10px;
+        border-radius: 12px;
+        font-size: 0.8rem;
+        font-weight: 600;
+    }
+    
+    @@media (max-width: 1200px) {
+        .stats-grid {
+            grid-template-columns: repeat(3, 1fr);
+        }
+    }
+    
+    @@media (max-width: 768px) {
+        .stats-grid {
+            grid-template-columns: repeat(2, 1fr);
+        }
+        
+        .content-grid {
+            grid-template-columns: 1fr;
+        }
+        
+        .dashboard-header {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 16px;
+        }
+    }
+</style>
+
+@code {
+    private List<TareaDto> tareas = new();
+    private List<CategoriaDto> categorias = new();
+    private bool isLoading = true;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!AppState.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/");
+            return;
+        }
+
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        errorMessage = null;
+        
+        try
+        {
+            var tareasResult = await ApiService.GetTareasUsuarioAsync(AppState.UsuarioId!.Value);
+            if (tareasResult?.Success == true && tareasResult.Data != null)
+            {
+                tareas = tareasResult.Data;
+            }
+
+            var categoriasResult = await ApiService.GetCategoriasUsuarioAsync(AppState.UsuarioId!.Value);
+            if (categoriasResult?.Success == true && categoriasResult.Data != null)
+            {
+                categorias = categoriasResult.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error al cargar datos: {ex.Message}";
+            Console.WriteLine($"Dashboard LoadData error: {ex}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void NavigateToTask(int tareaId)
+    {
+        Navigation.NavigateTo($"/tarea/{tareaId}");
+    }
+
+    private int GetCompletionPercentage()
+    {
+        if (tareas.Count == 0) return 0;
+        var completed = tareas.Count(t => t.Estado == "completada");
+        return (int)Math.Round((double)completed / tareas.Count * 100);
+    }
+
+    private string GetEstadoLabel(string? estado) => estado switch
+    {
+        "pendiente" => "Pendiente",
+        "en_progreso" => "En Progreso",
+        "completada" => "Completada",
+        "cancelada" => "Cancelada",
+        "bloqueada" => "Bloqueada",
+        _ => estado ?? "Desconocido"
+    };
+}
